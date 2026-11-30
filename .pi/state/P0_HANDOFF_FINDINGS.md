@@ -1,9 +1,19 @@
 # P0 handoff findings — 0D hemodynamics sandbox
 
 **Status:** implemented, locally committed, and locally verified.  
-**Commit:** `fc9eb97` — `Build P0 0D hemodynamics web sandbox`  
+**Commits:** `fc9eb97` (P0 web sandbox), `142bef2` (handoff findings), `32b0f80` (zh/en i18n)  
 **Remote actions:** none (no push, no merge).  
 **Research-use status:** all UI and documentation surfaces label the prototype as research-only / not clinical decision support.
+
+## Phase addendum — zh/en i18n (commit `32b0f80`)
+
+- **Shared dictionary:** `shared/i18n.mjs`, platform-neutral ESM; **112 keys per locale**, Chinese (`zh`) default, English (`en`) secondary. Every user-visible web string resolves through it — no hardcoded user-visible string remains in `web/`.
+- **Toggle + persistence:** a visible `中文 / English` toggle in the masthead sets `document.documentElement.lang` and persists to `localStorage["flowline.locale"]`; an unregistered stored value falls back to the default.
+- **Mini Program reuse:** the scaffold imports the same dictionary (`mp.*` keys) via `pages/index/adapter.js`; it is not a fork.
+- **Behavior unchanged:** physics and all numbers are untouched. The default view still shows Ultravist 370 · PCCT CdTe 70 keV · **513.3 HU @ 16.3 s**, system pressure **124.1 psi**, total iodine **22.2 gI**, CO 4.8 L/min · CBV 1055.1 mL (LBW). Research-only labels and the calibration placeholder note are preserved in both locales.
+- **Verification:** `test/i18n.test.js` (6 tests: locale registration, two missing-key gates, interpolation, preserved labels) and `test/headless.test.js` (real headless Chrome over CDP: toggle round trip, `lang`, `localStorage`, and a no-empty-`[data-i18n]` check). Full `npm run verify` is green: 21 + 5 + 2 + 6 + 1 tests, 0 failures, plus E2E smoke.
+- **Regression caught by the new gates:** an early draft rebuilt the agent/imaging option lists on every locale switch, which silently reset the selected agent (Ultravist 370 → 300) and changed the displayed peak. Option lists are now built once; the headless check asserts selection and the peak value survive a locale switch.
+- **Screenshots:** `docs/p0-web-zh.png`, `docs/p0-web-en.png`.
 
 ## Delivered
 

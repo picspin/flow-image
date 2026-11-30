@@ -1,0 +1,9 @@
+<view class="page">
+  <view class="flag">Research-only scaffold · no AppID · no account</view>
+  <view class="title">Flowline 0D</view>
+  <view class="copy">This Mini Program shell shares the Web 0D engine. It does not provide clinical recommendations.</view>
+  <view wx:if="{{preview}}" class="result">
+    <text>{{preview.scenario}}</text>
+    <text>Preview peak: {{preview.peakHu}} HU at {{preview.peakTimeS}} s</text>
+  </view>
+</view>

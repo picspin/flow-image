@@ -1,0 +1,387 @@
+/*
+ * Research-only 0D contrast transport engine.
+ *
+ * The model is intentionally a transparent, lumped four-compartment model:
+ * peripheral venous input -> right heart -> pulmonary circulation -> left heart /
+ * aortic root. Contrast is not represented as a passive scalar: the injection
+ * module applies temperature-dependent contrast properties and reports the
+ * viscosity/density mixing state used at every injection step.
+ *
+ * This module is platform-neutral ESM: the web app and the Mini Program adapter
+ * consume exactly this file. It is not clinical decision support.
+ */
+
+export const PSI_PER_PA = 1 / 6894.757293168;
+export const PA_PER_PSI = 6894.757293168;
+export const BLOOD_DENSITY_KG_M3 = 1060;
+export const BLOOD_VISCOSITY_MPA_S = 3.5;
+export const SALINE_DENSITY_KG_M3 = 1000;
+export const SALINE_VISCOSITY_MPA_S = 0.7;
+export const PRESSURE_LIMIT_PSI = 300;
+
+const EPSILON = 1e-12;
+
+/** Catalog-derived EU-primary values only. Null means the catalog cell was unverified. */
+export const CONTRAST_AGENTS = Object.freeze({
+  ultravist_300: {
+    id: "ultravist_300", name: "Ultravist 300", genericName: "Iopromide",
+    manufacturer: "Bayer", region: "EU SmPC", iodineMgMl: 300,
+    viscosityMpaS: { 20: 8.9, 37: 4.7 }, densityGml: { 20: 1.328, 37: 1.322 },
+    osmolalityMosmKg: 590, sourceStatus: "verified"
+  },
+  ultravist_370: {
+    id: "ultravist_370", name: "Ultravist 370", genericName: "Iopromide",
+    manufacturer: "Bayer", region: "EU SmPC", iodineMgMl: 370,
+    viscosityMpaS: { 20: 22.0, 37: 10.0 }, densityGml: { 20: 1.409, 37: 1.399 },
+    osmolalityMosmKg: 770, sourceStatus: "verified"
+  },
+  omnipaque_300: {
+    id: "omnipaque_300", name: "Omnipaque 300", genericName: "Iohexol",
+    manufacturer: "GE HealthCare", region: "EU SmPC", iodineMgMl: 300,
+    viscosityMpaS: { 20: 11.6, 37: 6.1 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.349, osmolalityMosmKg: 640, sourceStatus: "partially_verified"
+  },
+  omnipaque_350: {
+    id: "omnipaque_350", name: "Omnipaque 350", genericName: "Iohexol",
+    manufacturer: "GE HealthCare", region: "EU SmPC", iodineMgMl: 350,
+    viscosityMpaS: { 20: 23.3, 37: 10.6 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.406, osmolalityMosmKg: 780, sourceStatus: "partially_verified"
+  },
+  visipaque_320: {
+    id: "visipaque_320", name: "Visipaque 320", genericName: "Iodixanol",
+    manufacturer: "GE HealthCare", region: "EU SmPC / US FDA density", iodineMgMl: 320,
+    viscosityMpaS: { 20: 25.4, 37: 11.4 }, densityGml: { 20: 1.369, 37: 1.356 },
+    osmolalityMosmKg: 290, sourceStatus: "verified"
+  },
+  iomeron_350: {
+    id: "iomeron_350", name: "Iomeron 350", genericName: "Iomeprol",
+    manufacturer: "Bracco", region: "EU SmPC", iodineMgMl: 350,
+    viscosityMpaS: { 20: 14.5, 37: 7.5 }, densityGml: { 20: null, 37: null },
+    osmolalityMosmKg: 618, sourceStatus: "partially_verified"
+  },
+  iomeron_400: {
+    id: "iomeron_400", name: "Iomeron 400", genericName: "Iomeprol",
+    manufacturer: "Bracco", region: "EU SmPC", iodineMgMl: 400,
+    viscosityMpaS: { 20: 27.5, 37: 12.6 }, densityGml: { 20: null, 37: null },
+    osmolalityMosmKg: 726, sourceStatus: "partially_verified"
+  },
+  xenetix_350: {
+    id: "xenetix_350", name: "Xenetix 350", genericName: "Iobitridol",
+    manufacturer: "Guerbet", region: "EU SmPC", iodineMgMl: 350,
+    viscosityMpaS: { 20: 21.0, 37: 10.0 }, densityGml: { 20: null, 37: null },
+    osmolalityMosmKg: 915, sourceStatus: "partially_verified"
+  }
+});
+
+export const CATHETERS = Object.freeze({
+  "18G": { gauge: "18G", innerDiameterMm: 0.95, lengthMm: 32, minorLossK: 1.86 },
+  "20G": { gauge: "20G", innerDiameterMm: 0.75, lengthMm: 32, minorLossK: 1.86 },
+  "22G": { gauge: "22G", innerDiameterMm: 0.55, lengthMm: 32, minorLossK: 1.86 },
+  "24G": { gauge: "24G", innerDiameterMm: 0.40, lengthMm: 32, minorLossK: 1.86 }
+});
+
+export const EXTENSION_DEFAULT = Object.freeze({
+  name: "Injector extension", innerDiameterMm: 1.5, lengthM: 1.2, minorLossK: 0
+});
+
+export const IMAGING_CONDITIONS = Object.freeze({
+  eid_120: {
+    id: "eid_120", label: "EID · 120 kVp", detectorType: "eid", detectorMaterial: "scintillator",
+    spectrum: "120kVp", huPerMgIMl: 25, noisePenalty: 1.0, cnrReferenceMin: 8,
+    calibrationSource: "Illustrative v1 placeholder; replace with phantom/literature calibration."
+  },
+  pcct_cdte_70: {
+    id: "pcct_cdte_70", label: "PCCT CdTe · 70 keV", detectorType: "pcct", detectorMaterial: "CdTe",
+    spectrum: "70keV", huPerMgIMl: 32, noisePenalty: 1.12, cnrReferenceMin: 8,
+    calibrationSource: "Illustrative v1 placeholder; replace with phantom/literature calibration."
+  },
+  pcct_cdte_40: {
+    id: "pcct_cdte_40", label: "PCCT CdTe · 40 keV", detectorType: "pcct", detectorMaterial: "CdTe",
+    spectrum: "40keV", huPerMgIMl: 52, noisePenalty: 2.25, cnrReferenceMin: 8,
+    calibrationSource: "Illustrative low-energy condition; inverse optimization must keep CNR constraint."
+  }
+});
+
+export const EVALUATION_CONDITIONS = Object.freeze({
+  ccta: { id: "ccta", label: "CCTA", target: "aortic_root", windowWidth: 800, windowLevel: 100, roiSampling: "mean", targetHu: 350 },
+  ctpa: { id: "ctpa", label: "CTPA", target: "pulmonary_artery", windowWidth: 700, windowLevel: 100, roiSampling: "mean", targetHu: 250 }
+});
+
+function assertFinite(value, label) {
+  if (!Number.isFinite(value)) throw new Error(`${label} must be a finite number`);
+}
+
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+
+export function interpolateTemperature(table, temperatureC, label = "property") {
+  assertFinite(temperatureC, "temperatureC");
+  const low = table[20]; const high = table[37];
+  if (low == null || high == null) throw new Error(`${label} is not verified at both 20°C and 37°C; interpolation is forbidden.`);
+  if (temperatureC < 20 || temperatureC > 37) throw new Error(`${label} temperature must be within the verified 20°C–37°C range.`);
+  return low + ((temperatureC - 20) / 17) * (high - low);
+}
+
+export function contrastProperties(agentId, temperatureC) {
+  const agent = CONTRAST_AGENTS[agentId];
+  if (!agent) throw new Error(`Unknown contrast agent: ${agentId}`);
+  return {
+    agent,
+    temperatureC,
+    viscosityMpaS: interpolateTemperature(agent.viscosityMpaS, temperatureC, `${agent.name} viscosity`),
+    densityKgM3: interpolateTemperature(agent.densityGml, temperatureC, `${agent.name} density`) * 1000,
+    iodineMgMl: agent.iodineMgMl
+  };
+}
+
+export function hpPressurePsi({ innerDiameterMm, lengthM, viscosityMpaS, flowMlS }) {
+  [innerDiameterMm, lengthM, viscosityMpaS, flowMlS].forEach((v, i) => assertFinite(v, `hp parameter ${i}`));
+  if (innerDiameterMm <= 0 || lengthM < 0 || viscosityMpaS <= 0 || flowMlS < 0) throw new Error("Invalid Hagen–Poiseuille input.");
+  const radiusM = innerDiameterMm / 2000;
+  const viscosityPaS = viscosityMpaS / 1000;
+  const flowM3S = flowMlS * 1e-6;
+  return (8 * viscosityPaS * lengthM * flowM3S) / (Math.PI * radiusM ** 4) * PSI_PER_PA;
+}
+
+export function reynoldsNumber({ innerDiameterMm, viscosityMpaS, densityKgM3, flowMlS }) {
+  const diameterM = innerDiameterMm / 1000;
+  const areaM2 = Math.PI * (diameterM / 2) ** 2;
+  const velocity = (flowMlS * 1e-6) / areaM2;
+  return densityKgM3 * velocity * diameterM / (viscosityMpaS / 1000);
+}
+
+export function turbulentPressurePsi({ innerDiameterMm, lengthM, viscosityMpaS, densityKgM3, flowMlS }) {
+  const diameterM = innerDiameterMm / 1000;
+  const areaM2 = Math.PI * (diameterM / 2) ** 2;
+  const velocity = (flowMlS * 1e-6) / areaM2;
+  const re = reynoldsNumber({ innerDiameterMm, viscosityMpaS, densityKgM3, flowMlS });
+  if (re < EPSILON || flowMlS === 0) return 0;
+  const frictionFactor = 0.3164 / Math.pow(re, 0.25); // Blasius smooth-pipe correlation
+  return frictionFactor * (lengthM / diameterM) * (densityKgM3 * velocity ** 2 / 2) * PSI_PER_PA;
+}
+
+export function segmentPressure({ segment, viscosityMpaS, densityKgM3, flowMlS, fluidKind }) {
+  const re = reynoldsNumber({ innerDiameterMm: segment.innerDiameterMm, viscosityMpaS, densityKgM3, flowMlS });
+  // Contrast is modelled with the specified H–P friction branch for the P0
+  // injection constraint. A low-viscosity saline flush can exceed Re=4000, at
+  // which point Poiseuille is invalid and this branch switches to Blasius.
+  const useTurbulent = fluidKind === "saline" && re >= 4000;
+  const frictionPsi = useTurbulent
+    ? turbulentPressurePsi({ innerDiameterMm: segment.innerDiameterMm, lengthM: segment.lengthM, viscosityMpaS, densityKgM3, flowMlS })
+    : hpPressurePsi({ innerDiameterMm: segment.innerDiameterMm, lengthM: segment.lengthM, viscosityMpaS, flowMlS });
+  return { frictionPsi, reynolds: re, regime: useTurbulent ? "turbulent_blasius" : "laminar_hagen_poiseuille" };
+}
+
+export function minorLossPsi({ innerDiameterMm, minorLossK, densityKgM3, flowMlS }) {
+  const diameterM = innerDiameterMm / 1000;
+  const areaM2 = Math.PI * (diameterM / 2) ** 2;
+  const velocityMps = flowMlS * 1e-6 / areaM2;
+  return (minorLossK * densityKgM3 * velocityMps ** 2 / 2) * PSI_PER_PA;
+}
+
+export function hydraulicPressure({ flowMlS, viscosityMpaS, densityKgM3, fluidKind, catheter, extension }) {
+  const cath = { innerDiameterMm: catheter.innerDiameterMm, lengthM: catheter.lengthMm / 1000 };
+  const ext = { innerDiameterMm: extension.innerDiameterMm, lengthM: extension.lengthM };
+  const catheterResult = segmentPressure({ segment: cath, viscosityMpaS, densityKgM3, flowMlS, fluidKind });
+  const extensionResult = segmentPressure({ segment: ext, viscosityMpaS, densityKgM3, flowMlS, fluidKind });
+  const localPsi = minorLossPsi({ innerDiameterMm: catheter.innerDiameterMm, minorLossK: catheter.minorLossK, densityKgM3, flowMlS });
+  return {
+    catheterPsi: catheterResult.frictionPsi, extensionPsi: extensionResult.frictionPsi, minorPsi: localPsi,
+    totalPsi: catheterResult.frictionPsi + extensionResult.frictionPsi + localPsi,
+    catheterReynolds: catheterResult.reynolds, extensionReynolds: extensionResult.reynolds,
+    catheterRegime: catheterResult.regime, extensionRegime: extensionResult.regime
+  };
+}
+
+/** Solve a*Q²+b*Q-P=0 for the hard pressure clamp. */
+export function clampFlowToPressure({ requestedFlowMlS, pressureLimitPsi = PRESSURE_LIMIT_PSI, viscosityMpaS, densityKgM3, fluidKind, catheter, extension }) {
+  const requested = hydraulicPressure({ flowMlS: requestedFlowMlS, viscosityMpaS, densityKgM3, fluidKind, catheter, extension });
+  if (requested.totalPsi <= pressureLimitPsi) return { effectiveFlowMlS: requestedFlowMlS, pressure: requested, limited: false };
+
+  // Hydraulic terms are monotone in flow even with Blasius; binary solve handles both regimes.
+  let low = 0; let high = requestedFlowMlS;
+  for (let i = 0; i < 80; i += 1) {
+    const mid = (low + high) / 2;
+    const p = hydraulicPressure({ flowMlS: mid, viscosityMpaS, densityKgM3, fluidKind, catheter, extension });
+    if (p.totalPsi > pressureLimitPsi) high = mid; else low = mid;
+  }
+  const effectiveFlowMlS = low;
+  return {
+    effectiveFlowMlS,
+    pressure: hydraulicPressure({ flowMlS: effectiveFlowMlS, viscosityMpaS, densityKgM3, fluidKind, catheter, extension }),
+    requestedPressure: requested,
+    limited: true
+  };
+}
+
+export function leanBodyWeightKg({ sex, heightCm, weightKg }) {
+  assertFinite(heightCm, "heightCm"); assertFinite(weightKg, "weightKg");
+  if (heightCm <= 0 || weightKg <= 0) throw new Error("Height and weight must be positive.");
+  const base = sex === "female" ? 45.5 : 50;
+  return base + 0.9 * (heightCm - 152.4); // Devine
+}
+
+export function bodySurfaceAreaM2({ heightCm, weightKg }) {
+  return Math.sqrt((heightCm * weightKg) / 3600); // Mosteller
+}
+
+export function estimateCentralBloodVolumeMl({ cbvBasis, sex, heightCm, weightKg }) {
+  const lbw = leanBodyWeightKg({ sex, heightCm, weightKg });
+  const bsa = bodySurfaceAreaM2({ heightCm, weightKg });
+  // Explicit LBW/BSA basis only. These are research model parameterizations, not TBW scaling.
+  if (cbvBasis === "LBW") return 15.0 * lbw;
+  if (cbvBasis === "BSA") return 650 * bsa;
+  throw new Error("cbvBasis must be LBW or BSA; TBW is not permitted.");
+}
+
+export function estimateCoLMin({ heightCm, weightKg, ageY, sex, heartRateBpm, coSource, measuredCoLMin }) {
+  if (coSource === "measured" || coSource === "test_bolus_calibrated") {
+    assertFinite(measuredCoLMin, "measuredCoLMin");
+    return measuredCoLMin;
+  }
+  const bsa = bodySurfaceAreaM2({ heightCm, weightKg });
+  const sexAdjustment = sex === "female" ? -0.08 : 0;
+  // Deliberately conservative L1 fallback. Source tag makes this estimate visible downstream.
+  return clamp(2.7 * bsa * (1 - 0.002 * Math.max(0, ageY - 40)) * (1 + 0.001 * (heartRateBpm - 70)) + sexAdjustment, 2.5, 8.5);
+}
+
+function transportStep(massMg, volumeMl, flowMlS, incomingMassFluxMgS, dtS) {
+  // Explicit well-mixed mass balance. Cardiac output governs compartment
+  // outflow; the injector's (much lower) effective rate governs input mass.
+  const concentration = massMg / volumeMl;
+  const outflowMg = Math.min(massMg, concentration * flowMlS * dtS);
+  const inflowMg = incomingMassFluxMgS * dtS;
+  return Math.max(0, massMg + inflowMg - outflowMg);
+}
+
+export function patientAttenuationFactor({ weightKg, waterEquivalentDiameterMm = null, detectorType }) {
+  const bodyTerm = waterEquivalentDiameterMm == null ? Math.max(0, weightKg - 70) / 100 : Math.max(0, waterEquivalentDiameterMm - 300) / 500;
+  const detectorModifier = detectorType === "pcct" ? 0.55 : 1;
+  return clamp(1 - 0.18 * bodyTerm * detectorModifier, 0.65, 1);
+}
+
+function buildPhasePlan(input, contrastProps) {
+  const contrastPhase = {
+    kind: "contrast", volumeMl: input.contrastVolumeMl, requestedRateMlS: input.rateMlS,
+    viscosityMpaS: contrastProps.viscosityMpaS, densityKgM3: contrastProps.densityKgM3,
+    iodineMgMl: contrastProps.iodineMgMl
+  };
+  const salinePhase = {
+    kind: "saline", volumeMl: input.salineVolumeMl, requestedRateMlS: input.rateMlS,
+    viscosityMpaS: SALINE_VISCOSITY_MPA_S, densityKgM3: SALINE_DENSITY_KG_M3, iodineMgMl: 0
+  };
+  return [contrastPhase, salinePhase].map((phase) => {
+    const clampResult = clampFlowToPressure({
+      requestedFlowMlS: phase.requestedRateMlS, viscosityMpaS: phase.viscosityMpaS,
+      densityKgM3: phase.densityKgM3, fluidKind: phase.kind, catheter: input.catheter, extension: input.extension
+    });
+    return { ...phase, ...clampResult, durationS: phase.volumeMl / Math.max(clampResult.effectiveFlowMlS, EPSILON) };
+  });
+}
+
+export function createDefaultInput() {
+  return {
+    scenario: "ccta", agentId: "ultravist_370", temperatureC: 37, rateMlS: 5,
+    contrastVolumeMl: 60, salineVolumeMl: 30, catheter: CATHETERS["20G"], extension: EXTENSION_DEFAULT,
+    patient: { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics", measuredCoLMin: null, cbvBasis: "LBW" },
+    imagingId: "pcct_cdte_70", evaluationId: "ccta", durationS: 65, timestepS: 0.25
+  };
+}
+
+export function simulate(input = createDefaultInput()) {
+  const p = { ...createDefaultInput(), ...input, patient: { ...createDefaultInput().patient, ...(input.patient ?? {}) } };
+  p.catheter = input.catheter ?? CATHETERS["20G"];
+  p.extension = input.extension ?? EXTENSION_DEFAULT;
+  const contrast = contrastProperties(p.agentId, p.temperatureC);
+  const imaging = IMAGING_CONDITIONS[p.imagingId];
+  const evaluation = EVALUATION_CONDITIONS[p.evaluationId ?? p.scenario];
+  if (!imaging || !evaluation) throw new Error("Unknown imaging or evaluation condition.");
+
+  const coLMin = estimateCoLMin({ ...p.patient });
+  const flowMlS = coLMin * 1000 / 60;
+  const cbvMl = estimateCentralBloodVolumeMl(p.patient);
+  const phasePlan = buildPhasePlan(p, contrast);
+  const totalInjectionS = phasePlan.reduce((sum, phase) => sum + phase.durationS, 0);
+
+  // Four fixed compartments: right heart, pulmonary circulation, left heart, aortic root.
+  const volumes = { rightHeart: cbvMl * 0.16, pulmonary: cbvMl * 0.44, leftHeart: cbvMl * 0.16, aorticRoot: cbvMl * 0.24 };
+  let state = { rightHeart: 0, pulmonary: 0, leftHeart: 0, aorticRoot: 0 };
+  const points = [];
+  const dt = p.timestepS;
+
+  for (let t = 0; t <= p.durationS + EPSILON; t += dt) {
+    let elapsed = 0; let active = null;
+    for (const phase of phasePlan) {
+      if (t >= elapsed && t < elapsed + phase.durationS) { active = phase; break; }
+      elapsed += phase.durationS;
+    }
+    // States are masses (mg). Each compartment receives the *outflow
+    // concentration* from its immediate upstream compartment, which prevents a
+    // tracer from being duplicated across the chain.
+    const injectionMassFluxMgS = (active?.effectiveFlowMlS ?? 0) * (active?.iodineMgMl ?? 0);
+    const rightConc = state.rightHeart / volumes.rightHeart;
+    const pulmonaryConc = state.pulmonary / volumes.pulmonary;
+    const leftConc = state.leftHeart / volumes.leftHeart;
+    const nextRight = transportStep(state.rightHeart, volumes.rightHeart, flowMlS, injectionMassFluxMgS, dt);
+    const nextPulmonary = transportStep(state.pulmonary, volumes.pulmonary, flowMlS, rightConc * flowMlS, dt);
+    const nextLeft = transportStep(state.leftHeart, volumes.leftHeart, flowMlS, pulmonaryConc * flowMlS, dt);
+    // The aortic root is an observation compartment: outflow leaves the P0
+    // system rather than recirculating into the right heart.
+    const nextAorta = transportStep(state.aorticRoot, volumes.aorticRoot, flowMlS, leftConc * flowMlS, dt);
+    state = { rightHeart: nextRight, pulmonary: nextPulmonary, leftHeart: nextLeft, aorticRoot: nextAorta };
+
+    const aorticMgMl = state.aorticRoot / volumes.aorticRoot;
+    const pulmonaryArteryMgMl = state.rightHeart / volumes.rightHeart;
+    const roiMgMl = evaluation.target === "pulmonary_artery" ? pulmonaryArteryMgMl : aorticMgMl;
+    const attenuation = patientAttenuationFactor({ weightKg: p.patient.weightKg, detectorType: imaging.detectorType });
+    const hu = roiMgMl * imaging.huPerMgIMl * attenuation;
+    const cnrProxy = hu / imaging.noisePenalty;
+    points.push({
+      tS: Number(t.toFixed(3)), aorticMgMl, pulmonaryArteryMgMl, roiMgMl, hu, cnrProxy,
+      rightHeartMassMg: state.rightHeart, pulmonaryMassMg: state.pulmonary,
+      leftHeartMassMg: state.leftHeart, aorticRootMassMg: state.aorticRoot,
+      injectedFluid: active?.kind ?? "blood", mixtureViscosityMpaS: active?.viscosityMpaS ?? BLOOD_VISCOSITY_MPA_S,
+      mixtureDensityKgM3: active?.densityKgM3 ?? BLOOD_DENSITY_KG_M3
+    });
+  }
+
+  const huSeries = points.map((point) => point.hu);
+  const peakHu = Math.max(...huSeries);
+  const peakIndex = huSeries.indexOf(peakHu);
+  const threshold = evaluation.targetHu;
+  const timeAboveTargetS = points.filter((point) => point.hu >= threshold).length * dt;
+  const cnrSatisfiesSoftConstraint = points[peakIndex].cnrProxy >= imaging.cnrReferenceMin;
+  return {
+    metadata: {
+      researchOnly: true, model: "four_compartment_0d", scenario: p.scenario,
+      coSource: p.patient.coSource, cbvBasis: p.patient.cbvBasis,
+      imaging, evaluation, contrast: { id: contrast.agent.id, name: contrast.agent.name, region: contrast.agent.region, temperatureC: p.temperatureC },
+      contrastIsVariableProperty: true
+    },
+    input: p, coLMin, centralBloodVolumeMl: cbvMl, phasePlan, volumes, points,
+    metrics: {
+      peakHu, peakTimeS: points[peakIndex].tS, peakRoiMgMl: points[peakIndex].roiMgMl,
+      timeAboveTargetS, targetHu: threshold, totalIodineG: p.contrastVolumeMl * contrast.iodineMgMl / 1000,
+      totalInjectionS, effectiveContrastRateMlS: phasePlan[0].effectiveFlowMlS,
+      effectiveSalineRateMlS: phasePlan[1].effectiveFlowMlS, contrastPressure: phasePlan[0].pressure,
+      salinePressure: phasePlan[1].pressure, cnrProxyAtPeak: points[peakIndex].cnrProxy,
+      cnrSatisfiesSoftConstraint
+    }
+  };
+}
+
+export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90 } = {}) {
+  const candidates = [];
+  for (const rateMlS of [3, 3.5, 4, 4.5, 5, 5.5, 6]) {
+    for (let contrastVolumeMl = 30; contrastVolumeMl <= maxContrastVolumeMl; contrastVolumeMl += 5) {
+      const result = simulate({ ...baseInput, rateMlS, contrastVolumeMl, durationS: 70 });
+      const metrics = result.metrics;
+      const pressureOk = metrics.contrastPressure.totalPsi <= PRESSURE_LIMIT_PSI + 1e-5;
+      const targetError = Math.abs(metrics.peakHu - targetHu);
+      const platformDeficit = Math.max(0, minimumPlatformS - metrics.timeAboveTargetS);
+      const cnrPenalty = Math.max(0, result.metadata.imaging.cnrReferenceMin - metrics.cnrProxyAtPeak);
+      candidates.push({ result, objective: targetError + 50 * platformDeficit + 20 * cnrPenalty + (pressureOk ? 0 : 1e6), pressureOk });
+    }
+  }
+  candidates.sort((a, b) => a.objective - b.objective || a.result.metrics.totalIodineG - b.result.metrics.totalIodineG);
+  return candidates[0] ?? null;
+}

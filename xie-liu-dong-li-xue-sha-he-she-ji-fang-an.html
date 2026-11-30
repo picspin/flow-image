@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>血流动力学沙盒设计方案</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root {
+        --bg: #eef2f3;
+        --bg-soft: #e3eaec;
+        --surface: #ffffff;
+        --surface-2: #f6f9f9;
+        --ink: #10222c;
+        --ink-2: #33474f;
+        --muted: #5d7078;
+        --line: #cfdbde;
+        --line-strong: #a9bfc6;
+        --teal: #0b6e6b;
+        --teal-bright: #0e7c7b;
+        --teal-soft: #dceeed;
+        --navy: #123c55;
+        --red: #b42318;
+        --red-soft: #fbeae8;
+        --amber: #9a6206;
+        --amber-soft: #faf0da;
+        --green: #1d6b3c;
+        --green-soft: #e2f0e6;
+        --code-bg: #0f2733;
+        --code-ink: #cfe6ea;
+        --shadow: 0 1px 2px rgba(16,34,44,.06), 0 8px 24px rgba(16,34,44,.06);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a141a;
+          --bg-soft: #0e1b22;
+          --surface: #12222b;
+          --surface-2: #162832;
+          --ink: #e8f0f2;
+          --ink-2: #c3d2d8;
+          --muted: #93a8b0;
+          --line: #263c46;
+          --line-strong: #3a5561;
+          --teal: #3ec2ba;
+          --teal-bright: #35b5ac;
+          --teal-soft: #14333a;
+          --navy: #7db8d9;
+          --red: #f08a80;
+          --red-soft: #3a1f1d;
+          --amber: #e3b356;
+          --amber-soft: #382c14;
+          --green: #7cc794;
+          --green-soft: #17301f;
+          --code-bg: #08161d;
+          --code-ink: #cfe6ea;
+          --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+        }
+      }
+      html { scroll-behavior: smooth; }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans SC", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-size: 16px;
+        line-height: 1.75;
+        -webkit-font-smoothing: antialiased;
+      }
+      .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+      .wrap { max-width: 1140px; margin: 0 auto; padding: 0 20px 72px; }
+
+      /* ---------- header ---------- */
+      header.hero { padding: 44px 0 8px; }
+      .hero-kicker {
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 13px; font-weight: 700; letter-spacing: .14em;
+        color: var(--teal); text-transform: uppercase;
+      }
+      .hero-kicker::before { content: ""; width: 26px; height: 2px; background: var(--teal); display: inline-block; }
+      h1 {
+        font-family: "Noto Serif SC", "Noto Sans SC", serif;
+        font-size: clamp(30px, 5.4vw, 46px);
+        line-height: 1.25; font-weight: 900; margin: 14px 0 6px;
+      }
+      .hero-sub { font-size: clamp(17px, 2.6vw, 21px); color: var(--ink-2); margin: 0 0 10px; font-weight: 500; }
+      .hero-lede { max-width: 860px; color: var(--muted); margin: 0 0 22px; font-size: 15.5px; }
+      .hero-lede strong { color: var(--ink-2); }
+      .stat-strip {
+        display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 6px 0 18px;
+      }
+      .stat {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+        padding: 14px 16px; box-shadow: var(--shadow);
+      }
+      .stat b { display: block; font-size: 24px; line-height: 1.2; color: var(--navy); font-weight: 900; }
+      .stat span { font-size: 13px; color: var(--muted); }
+      .verdict {
+        background: var(--surface); border: 1px solid var(--line-strong); border-top: 4px solid var(--teal);
+        border-radius: 10px; padding: 18px 20px; box-shadow: var(--shadow);
+      }
+      .verdict h2 { margin: 0 0 8px; font-size: 17px; }
+      .verdict ul { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 15px; }
+      .verdict li { margin: 4px 0; }
+
+      nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 4px; }
+      nav.toc a {
+        display: inline-flex; align-items: center; min-height: 36px; padding: 4px 14px;
+        border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface);
+        color: var(--ink-2); text-decoration: none; font-size: 14px; font-weight: 500;
+      }
+      nav.toc a:hover { border-color: var(--teal); color: var(--teal); }
+
+      /* ---------- sections ---------- */
+      section { margin-top: 52px; }
+      .sec-head { margin-bottom: 18px; }
+      .sec-head .no {
+        font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--teal);
+      }
+      .sec-head h2 { font-size: clamp(23px, 3.6vw, 30px); margin: 4px 0 6px; line-height: 1.35; font-weight: 900; }
+      .sec-head p { margin: 0; color: var(--muted); max-width: 880px; font-size: 15.5px; }
+
+      /* ---------- simulator ---------- */
+      .sim {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        box-shadow: var(--shadow); overflow: hidden;
+      }
+      .sim-grid { display: grid; grid-template-columns: 320px 1fr; }
+      .sim-controls { padding: 20px; border-right: 1px solid var(--line); background: var(--surface-2); }
+      .sim-controls h3 { margin: 0 0 4px; font-size: 15px; }
+      .sim-controls .hint { font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
+      .ctl { margin-bottom: 13px; }
+      .ctl label { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 500; color: var(--ink-2); margin-bottom: 2px; }
+      .ctl label output { font-weight: 700; color: var(--teal); font-variant-numeric: tabular-nums; }
+      .ctl input[type="range"] { width: 100%; accent-color: var(--teal-bright); min-height: 28px; }
+      .ctl select {
+        width: 100%; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+        background: var(--surface); color: var(--ink); font-size: 14px; font-family: inherit;
+      }
+      .ctl-group { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); margin: 16px 0 8px; text-transform: uppercase; }
+      .sim-main { padding: 20px; min-width: 0; }
+      .chart-box { width: 100%; }
+      svg.chart { width: 100%; height: auto; display: block; }
+      .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--ink-2); margin: 6px 0 2px; }
+      .legend i { display: inline-block; width: 22px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+      .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+      .metric { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); }
+      .metric b { display: block; font-size: 20px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+      .metric span { font-size: 12.5px; color: var(--muted); }
+      .metric.ok b { color: var(--green); }
+      .metric.warn b { color: var(--amber); }
+      .sim-note { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; }
+      .inverse {
+        margin-top: 16px; border: 1px dashed var(--line-strong); border-radius: 10px; padding: 14px 16px;
+        background: var(--surface-2);
+      }
+      .inverse h4 { margin: 0 0 4px; font-size: 14.5px; }
+      .inverse p { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+      .btn {
+        appearance: none; border: 0; border-radius: 9px; cursor: pointer;
+        background: var(--teal-bright); color: #fff; font-family: inherit;
+        font-size: 14.5px; font-weight: 700; padding: 9px 18px; min-height: 40px;
+      }
+      .btn:hover { filter: brightness(1.07); }
+      .inverse-result { margin-top: 12px; font-size: 14px; color: var(--ink-2); display: none; }
+      .inverse-result.show { display: block; }
+      .inverse-result .proto {
+        background: var(--code-bg); color: var(--code-ink); border-radius: 8px;
+        padding: 12px 14px; font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+      }
+
+      /* ---------- pipeline ---------- */
+      .pipe {
+        display: grid; grid-template-columns: repeat(7, 1fr); gap: 0; align-items: stretch;
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: var(--shadow);
+      }
+      .pipe-node { padding: 12px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); position: relative; }
+      .pipe-node b { display: block; font-size: 14px; line-height: 1.45; }
+      .pipe-node span { font-size: 12px; color: var(--muted); line-height: 1.5; display: block; margin-top: 3px; }
+      .pipe-node .tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--teal); text-transform: uppercase; }
+      .pipe-arrow { display: flex; align-items: center; justify-content: center; color: var(--teal); font-weight: 900; font-size: 16px; }
+      .layers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 12px; }
+      .layer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; box-shadow: var(--shadow); }
+      .layer h3 { margin: 0 0 4px; font-size: 15px; }
+      .layer p { margin: 0; font-size: 14px; color: var(--ink-2); }
+      .layer .rule { color: var(--red); font-weight: 700; }
+
+      /* ---------- flaw cards ---------- */
+      .flaw {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        box-shadow: var(--shadow); padding: 22px 24px; margin-bottom: 16px;
+      }
+      .flaw-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; margin-bottom: 6px; }
+      .flaw-head .num { font-size: 26px; font-weight: 900; color: var(--red); line-height: 1; }
+      .flaw-head h3 { margin: 0; font-size: 19px; line-height: 1.4; flex: 1 1 260px; }
+      .sev { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+      .sev-fatal { background: var(--red-soft); color: var(--red); }
+      .sev-high { background: var(--amber-soft); color: var(--amber); }
+      .flaw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 26px; margin-top: 10px; }
+      .flaw-grid h4 { margin: 10px 0 3px; font-size: 13px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+      .flaw-grid p, .flaw-grid ul { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+      .flaw-grid ul { padding-left: 18px; }
+      .flaw .fix {
+        margin-top: 14px; background: var(--teal-soft); border-radius: 10px; padding: 12px 16px;
+        font-size: 14.5px; color: var(--ink-2);
+      }
+      .flaw .fix b { color: var(--teal); }
+      .flaw .gate { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+      .flaw .gate b { color: var(--ink-2); }
+
+      /* ---------- vision cards ---------- */
+      .vision-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+      .vision {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        padding: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column;
+      }
+      .vision .k { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--teal); text-transform: uppercase; }
+      .vision h3 { margin: 6px 0 8px; font-size: 18px; line-height: 1.45; }
+      .vision p, .vision ul { font-size: 14px; color: var(--ink-2); margin: 0 0 8px; }
+      .vision ul { padding-left: 18px; }
+      .vision blockquote {
+        margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--teal);
+        background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: 13.5px; color: var(--ink-2);
+      }
+      .vision .punch { margin-top: auto; padding-top: 8px; font-size: 14px; font-weight: 700; color: var(--navy); }
+
+      /* ---------- roadmap ---------- */
+      .phase-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+      .phase-tab {
+        appearance: none; cursor: pointer; font-family: inherit; text-align: left;
+        border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2);
+        border-radius: 10px; padding: 9px 16px; font-size: 14.5px; font-weight: 700; min-height: 44px;
+      }
+      .phase-tab small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+      .phase-tab[aria-selected="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--ink); }
+      .phase-panel {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        box-shadow: var(--shadow); padding: 22px 24px;
+      }
+      .phase-panel h3 { margin: 0 0 4px; font-size: 19px; }
+      .phase-panel .obj { color: var(--muted); margin: 0 0 14px; font-size: 15px; }
+      .phase-cols { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px 30px; }
+      .phase-cols h4 { margin: 12px 0 5px; font-size: 13px; letter-spacing: .08em; color: var(--teal); text-transform: uppercase; }
+      .phase-cols ul { margin: 0; padding-left: 19px; font-size: 14.5px; color: var(--ink-2); }
+      .phase-cols li { margin: 3px 0; }
+      .gate-box {
+        margin-top: 16px; border: 1px solid var(--line-strong); border-radius: 10px;
+        padding: 12px 16px; background: var(--surface-2); font-size: 14.5px; color: var(--ink-2);
+      }
+      .gate-box b { color: var(--green); }
+      .not-do { color: var(--red); }
+
+      /* ---------- tables / contracts ---------- */
+      .card {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        box-shadow: var(--shadow); padding: 20px 22px; margin-bottom: 14px;
+      }
+      .card h3 { margin: 0 0 8px; font-size: 16.5px; }
+      .card p { margin: 0 0 8px; font-size: 14.5px; color: var(--ink-2); }
+      .tbl-scroll { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 560px; }
+      th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { font-size: 12.5px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+      td { color: var(--ink-2); }
+      td b { color: var(--ink); }
+      pre.code {
+        background: var(--code-bg); color: var(--code-ink); border-radius: 10px;
+        padding: 14px 16px; font-size: 13px; line-height: 1.65; overflow-x: auto; margin: 8px 0 0;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      .check-list { list-style: none; margin: 0; padding: 0; font-size: 14.5px; color: var(--ink-2); }
+      .check-list li { padding: 7px 0 7px 30px; position: relative; border-bottom: 1px dashed var(--line); }
+      .check-list li:last-child { border-bottom: 0; }
+      .check-list li::before {
+        content: ""; position: absolute; left: 2px; top: 12px; width: 14px; height: 14px;
+        border: 2px solid var(--teal); border-radius: 4px;
+      }
+      .decided li::before { content: "✓"; border: 0; color: var(--green); font-weight: 900; top: 6px; left: 4px; font-size: 15px; }
+      .open-q li::before { content: "?"; border: 0; color: var(--amber); font-weight: 900; top: 6px; left: 5px; font-size: 15px; }
+
+      footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--muted); font-size: 13px; }
+
+      @media (max-width: 900px) {
+        .stat-strip { grid-template-columns: repeat(2, 1fr); }
+        .sim-grid { grid-template-columns: 1fr; }
+        .sim-controls { border-right: 0; border-bottom: 1px solid var(--line); }
+        .pipe { grid-template-columns: 1fr; gap: 8px; }
+        .pipe-arrow { transform: rotate(90deg); padding: 2px 0; }
+        .vision-grid { grid-template-columns: 1fr; }
+        .flaw-grid, .phase-cols, .two-col, .layers { grid-template-columns: 1fr; }
+        .metrics { grid-template-columns: repeat(2, 1fr); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+
+      <header class="hero">
+        <span class="hero-kicker">Design Proposal · 2026-11-28 按两条原则修订</span>
+        <h1>血流动力学沙盒设计方案</h1>
+        <p class="hero-sub">0D 先行 · 厂家无关逆向 · 0D–3D 多尺度耦合——不做 cvi42 的竞品，做它的上游</p>
+        <p class="hero-lede">
+          沙盒回答的是扫描之前的问题：<strong>给定注射协议与患者循环状态，目标血管床会以什么曲线、什么峰值强化？给定目标强化，反过来该怎么打、在哪台机器上才算数？</strong>
+          本轮修订落实两条原则：<strong>一、逆向不限于 PCCT</strong>——从一台 PCCT 展开，但框架从第一天就保留多条件入口，目标是独立于厂家之外的对比剂评估；<strong>二、0D 层从 Hagen–Poiseuille 到 TDC 做成完整的「仿真」式逆推</strong>——管径、黏度与时长共同塑形团注，不同部位、不同规格先都用 0D 扛，3D 网格、4D flow、PINN 作为更重但更准的计算层在后。
+        </p>
+        <div class="stat-strip">
+          <div class="stat"><b>厂家无关</b><span>探测器 / 采集 / 能量积分 / 重建核 / 窗值全部作为条件输入，不锁死单一 PCCT</span></div>
+          <div class="stat"><b>0D 先行</b><span>Hagen–Poiseuille → 注射波形 → AIF → TDC，不同部位与规格先用 0D 逆推</span></div>
+          <div class="stat"><b>2 种运行态</b><span>离线 3D CFD（分钟级）／在线 0D（秒级）·代理模型（毫秒级）</span></div>
+          <div class="stat"><b>1 周</b><span>P0 结束即有可演示原型：注射协议 + 成像条件进、TEC 曲线出</span></div>
+        </div>
+        <div class="verdict">
+          <h2>定位切割（先说清不做什么）</h2>
+          <ul>
+            <li><strong>不与 cvi42 竞争后处理</strong>：cvi42 测已扫出的真实血流；沙盒算未扫之前的 what-if，并可为 cvi42 的测量提供合成 ground truth 做验证。</li>
+            <li><strong>不进常规扫描间流程</strong>：3D CFD 分钟级计算只服务科研、器械评估、协议开发与销售演示；扫描间形态是在线态代理模型。</li>
+            <li><strong>Agent 不直接写求解器配置</strong>：Agent 只产出经 JSON Schema 严格校验的算例描述，OpenFOAM 文件由模板引擎生成，杜绝幻觉配置。</li>
+            <li><strong>不做「某一台 PCCT 的调参器」</strong>：任何 HU 结论必须标注它成立的成像条件向量；换探测器、换重建核，结论要能重算、能比较、能失效——而不是默认通用。</li>
+          </ul>
+        </div>
+        <nav class="toc" aria-label="目录">
+          <a href="#principles">两条设计原则</a>
+          <a href="#sim">0D 原型演示</a>
+          <a href="#zerod">0D 物理链</a>
+          <a href="#arch">多尺度架构</a>
+          <a href="#flaws">四大硬伤</a>
+          <a href="#vision">升维三方向</a>
+          <a href="#roadmap">P0–P3 路线图</a>
+          <a href="#contracts">接口与数据契约</a>
+          <a href="#verify">验证框架</a>
+          <a href="#amendments">本轮修正与 Enrich</a>
+          <a href="#decisions">决策与开放问题</a>
+        </nav>
+      </header>
+
+      <!-- ============ PRINCIPLES ============ -->
+      <section id="principles">
+        <div class="sec-head">
+          <span class="no">00 · DESIGN PRINCIPLES · 本轮修订核心</span>
+          <h2>两条原则：逆向不锁厂家，0D 不只是画曲线</h2>
+          <p>这两条不是口号，它们直接改数据契约、改虚拟扫描仪的输入、改 P0 的任务清单。下面把每条拆成「为什么、怎么做、验收怎么看」。</p>
+        </div>
+        <div class="two-col">
+          <article class="vision">
+            <span class="k">原则一 · Vendor-Independent Inverse</span>
+            <h3>从一个 PCCT 展开，但绝不止于 PCCT</h3>
+            <p>PCCT 的光子计数确实比传统能量积分探测器（EIDCT）更精确、能量分辨更高——这是起点，不是边界。真实 HU 从来不是对比剂浓度的纯函数：</p>
+            <ul>
+              <li><strong>探测器材料与原理</strong>：PCCT 内部至今没有统一标准——CdTe、深硅（deep silicon）、CdZnTe 的吸收效率、能谱响应、电荷共享与脉冲堆积特性各不相同；EID 则是闪烁体 + 能量积分，物理链完全不同。</li>
+              <li><strong>采集模式</strong>：单源/双源、螺距、准直、能谱模式（单能/双能/光谱）、剂量调制都会改有效能谱。</li>
+              <li><strong>能量积分与重建</strong>：kVp、虚拟单能 keV、重建核（软组织/锐利）、迭代/深度学习重建强度、层厚，都系统性地移动 HU。</li>
+              <li><strong>显示与测量</strong>：窗宽窗位不改原始 HU，却改「可读强化」的判断与 ROI 测量习惯，必须作为评估条件显式记录。</li>
+            </ul>
+            <p><strong>构建方式：</strong>定义成像条件向量 <span class="mono">ImagingCondition = {detector_type, detector_material, acquisition_mode, spectrum (kVp/keV), energy_weighting, kernel, recon_algo, slice}</span>，作为与注射协议、患者参数平级的<strong>一等输入</strong>。窗宽窗位（ww/wl）<strong>不进 ImagingCondition</strong>——它不改原始 HU、只改可读强化判断，单列为显示/评估侧的 <span class="mono">EvaluationCondition = {window (ww/wl), roi_sampling}</span>，与 imaging 在契约 A 里是两个平行字段，物理层与显示层不许混写（见「本轮修正与 Enrich」）。逆向推理写成条件化形式：<span class="mono">P(浓度场 | 观测 HU, ImagingCondition)</span> 与 <span class="mono">HU = Forward(C, ImagingCondition)</span>。先用一台 PCCT（如 CdTe、70 keV 单能）把 Forward 标定跑通，随后逐个接入 EID、深硅、CdZnTe 与不同核的标定曲线——每加一个条件，是一次标定扩展，不是推倒重来。</p>
+            <p><strong>只约束 HU 不够，必须同时约束噪声（本轮修正）：</strong>注册表每条标定记录除 <span class="mono">hu_per_mgI_ml</span> 外，还必须配一个噪声惩罚因子或参考 CNR 阈值，至少作为逆向优化的软约束——否则换到 PCCT 时，优化器会无脑选 40 keV（HU 系数最高、噪声也最高）。同时预留 <span class="mono">patient_attenuation_factor(weight/Dw, detector_type)</span> 接口，按患者体型（体重/水等效直径 Dw）与探测器类型修正有效 HU 与噪声——正好用数据直观展示「为什么 PCCT 在肥胖患者身上比 EID 更稳」。</p>
+            <p class="punch">目标产物：一份对比剂评估报告能写清「在条件 A 下等效、在条件 B 下不等效」，而不是只给一个脱离机器的 HU 数字。这才是独立于厂家之外的评估。</p>
+          </article>
+          <article class="vision">
+            <span class="k">原则二 · 0D as Simulation</span>
+            <h3>从 Hagen–Poiseuille 到 TDC：0D 做「仿真」式逆推</h3>
+            <p>0D 不是简化版示意图，它本身就是可逆推的仿真层。团注的形状在进入人体之前，就已经被注射系统塑形了一次：</p>
+            <ul>
+              <li><strong>Hagen–Poiseuille 定律</strong>：<span class="mono">ΔP = 8 μ L Q / (π r⁴)</span>，<span class="mono">Q = π r⁴ ΔP / (8 μ L)</span>。压降对管径是<strong>四次方</strong>敏感——导管/留置针内径差 0.1 mm，可达流率与实际波形就完全不同；黏度 μ 随对比剂种类、浓度与温度变化（37 °C 预热不是细节，是参数）。</li>
+              <li><strong>三者共同塑形</strong>：管径（r、L、导管规格）决定阻力上限，黏度决定同压下的流速衰减，注射时长（体积/速率）决定矩形波的宽度。三者卷在一起，才是真正进入静脉的输入波形，而不是注射器面板上设定的理想矩形。</li>
+              <li><strong>部位与规格皆可参数化</strong>：冠脉、主动脉、肝、肾、下肢、头颈——每个血管床换一组传递核参数（延迟、弥散、衰减）；每种导管/针规格换一组 (r, L, μ)——同一套 0D 引擎换参数集即可覆盖，不需要为每个部位重写模型。</li>
+            </ul>
+            <p><strong>逆推用法：</strong>正向是「(r, μ, 时长, CO, 血容量) → TDC」；逆向是「目标 TDC（峰值、达峰、平台）→ 反推 (速率, 体积, 时长, 规格) 是否可行、压降是否超限」。盐水冲刷、双期相、混合推注都是波形整形手段，进同一个框架。</p>
+            <p class="punch">3D 网格、4D flow、PINN 不抢这个先手：它们解决局部混合与真实流场，是更重但更准的第二计算层；0D 先把「打多少、多久、用什么管、到什么床」全部算清。</p>
+          </article>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <h3>两条原则如何改架构（一句话版）</h3>
+          <p><strong>原则一改输出端：</strong>虚拟扫描仪不再是固定的 <span class="mono">C → HU(120 kVp)</span>，而是 <span class="mono">C → HU | ImagingCondition</span>，条件向量进算例契约、进报告页眉、进验证矩阵（同一浓度场 × 多条件 = 一张可比表）。&nbsp; <strong>原则二改输入端：</strong>0D 引擎最上游加 Hagen–Poiseuille 注射系统模块，先算「真实入静脉波形」，再进心肺分散与血管床传递得到 TDC——注射器设定 ≠ 入血波形，这一步不许跳过。</p>
+        </div>
+      </section>
+
+      <!-- ============ SIMULATOR ============ -->
+      <section id="sim">
+        <div class="sec-head">
+          <span class="no">01 · P0 PROTOTYPE</span>
+          <h2>先玩一下 P0 的样子：0D 团注模型，秒出 TDC</h2>
+          <p>不等 3D 网格，先用 0D 把全链路打通：<strong>Hagen–Poiseuille 注射系统（管径 × 黏度 × 时长）→ 心肺分散 → AIF → 血管床传递 → TDC，再经成像条件换算为 HU</strong>。拖动参数：换一号留置针、换一种黏度、换一台探测器，曲线与压降会一起变——这就是两条原则在原型里的样子。下方逆向试算会同时满足 HU 目标与压降约束。</p>
+        </div>
+        <div class="sim">
+          <div class="sim-grid">
+            <div class="sim-controls">
+              <h3>注射协议</h3>
+              <p class="hint">双筒注射器 · 肘正中静脉入路</p>
+              <div class="ctl">
+                <label>注射速率 <output id="o-rate">5.0 mL/s</output></label>
+                <input type="range" id="in-rate" min="2" max="7" step="0.25" value="5" />
+              </div>
+              <div class="ctl">
+                <label>对比剂体积 <output id="o-vol">60 mL</output></label>
+                <input type="range" id="in-vol" min="30" max="100" step="5" value="60" />
+              </div>
+              <div class="ctl">
+                <label>碘浓度</label>
+                <select id="in-conc">
+                  <option value="300">300 mgI/mL</option>
+                  <option value="320">320 mgI/mL</option>
+                  <option value="350" selected>350 mgI/mL</option>
+                  <option value="370">370 mgI/mL</option>
+                  <option value="400">400 mgI/mL</option>
+                </select>
+              </div>
+              <div class="ctl">
+                <label>盐水冲刷 <output id="o-saline">30 mL</output></label>
+                <input type="range" id="in-saline" min="0" max="50" step="5" value="30" />
+              </div>
+              <div class="ctl-group">注射通路 · Hagen–Poiseuille</div>
+              <div class="ctl">
+                <label>留置针 / 导管规格</label>
+                <select id="in-cath">
+                  <option value="0.95">18G · 内径 ≈0.95 mm（低阻）</option>
+                  <option value="0.75" selected>20G · 内径 ≈0.75 mm（常用）</option>
+                  <option value="0.55">22G · 内径 ≈0.55 mm（高阻）</option>
+                  <option value="0.40">24G · 内径 ≈0.40 mm（极高阻）</option>
+                </select>
+              </div>
+              <div class="ctl">
+                <label>对比剂黏度（37 °C）<output id="o-visc">8.0 mPa·s</output></label>
+                <input type="range" id="in-visc" min="4" max="14" step="0.5" value="8" />
+              </div>
+              <div class="ctl">
+                <label>成像条件（厂家无关）</label>
+                <select id="in-imaging">
+                  <option value="eid120">EIDCT · 120 kVp · 软组织核</option>
+                  <option value="pcct-cdte70" selected>PCCT CdTe · 70 keV 单能 · 软组织核</option>
+                  <option value="pcct-si70">PCCT 深硅 · 70 keV 单能 · 软组织核</option>
+                  <option value="pcct-cdznte70">PCCT CdZnTe · 70 keV 单能 · 软组织核</option>
+                  <option value="eid80">EIDCT · 80 kVp 低管电压 · 软组织核</option>
+                  <option value="pcct-cdte40">PCCT CdTe · 40 keV 低单能 · 软组织核</option>
+                </select>
+              </div>
+              <div class="ctl-group">患者循环参数</div>
+              <div class="ctl">
+                <label>体重 <output id="o-weight">70 kg</output></label>
+                <input type="range" id="in-weight" min="50" max="110" step="1" value="70" />
+              </div>
+              <div class="ctl">
+                <label>心输出量 CO <output id="o-co">5.0 L/min</output></label>
+                <input type="range" id="in-co" min="3" max="8" step="0.25" value="5" />
+              </div>
+              <div class="ctl">
+                <label>LVEF <output id="o-lvef">55 %</output></label>
+                <input type="range" id="in-lvef" min="25" max="70" step="1" value="55" />
+              </div>
+              <div class="ctl">
+                <label>目标血管床</label>
+                <select id="in-bed">
+                  <option value="coronary" selected>冠状动脉（CCTA）</option>
+                  <option value="aorta">胸主动脉（CTA）</option>
+                  <option value="liver">肝脏动脉期（CT）</option>
+                </select>
+              </div>
+            </div>
+            <div class="sim-main">
+              <div class="chart-box">
+                <svg class="chart" id="tec-chart" viewBox="0 0 720 340" role="img" aria-label="时间增强曲线图：动脉输入函数与目标 ROI 强化曲线"></svg>
+              </div>
+              <div class="legend">
+                <span><i style="background:#8aa5ae"></i>AIF · 主动脉入口浓度（0D 输出）</span>
+                <span><i style="background:#0e7c7b"></i>ROI 时间–增强曲线（HU）</span>
+                <span><i style="background:#b42318"></i>350 HU 诊断阈值</span>
+              </div>
+              <div class="metrics">
+                <div class="metric" id="m-peak-wrap"><b id="m-peak">—</b><span>ROI 峰值强化（当前成像条件）</span></div>
+                <div class="metric"><b id="m-ttp">—</b><span>达峰时间（自注射起）</span></div>
+                <div class="metric" id="m-dur-wrap"><b id="m-dur">—</b><span>≥350 HU 平台持续</span></div>
+                <div class="metric"><b id="m-iodine">—</b><span>总碘量</span></div>
+                <div class="metric" id="m-press-wrap"><b id="m-press">—</b><span>导管压降 ΔP（H–P 估算）</span></div>
+                <div class="metric"><b id="m-injdur">—</b><span>注射时长（体积/速率）</span></div>
+                <div class="metric"><b id="m-huper">—</b><span>当前条件 HU 换算系数</span></div>
+                <div class="metric"><b id="m-effrate">—</b><span>有效入静脉流率（受阻衰减后）</span></div>
+              </div>
+              <div class="inverse">
+                <h4>逆向试算（P3 能力的 0D 预览 · 含 H–P 约束与成像条件）</h4>
+                <p>目标：在<strong>当前成像条件</strong>下 ROI 峰值落入 350–400 HU、平台 ≥6 s、系统总压（导管段 + 延长管段）≤300 psi，总碘量最小。按当前患者与通路参数在协议空间内网格搜索——换探测器或换针规格后请重跑，结论会变，这正是厂家无关逆向的含义。</p>
+                <button class="btn" id="btn-inverse" type="button">按目标反推协议</button>
+                <div class="inverse-result" id="inverse-result">
+                  <div class="proto mono" id="inverse-proto"></div>
+                  <p class="sim-note" id="inverse-note"></p>
+                </div>
+              </div>
+              <p class="sim-note">演示模型说明：压降按「导管段（内径随规格、长 32 mm，契约 A）+ 注射器延长管段（内径 1.5 mm、长 1.2 m）摩擦 + 入口/出口局部损失 ΔP<sub>minor</sub> = K·ρv²/2」计算；限流为分段硬截断——系统总压 ≤300 psi 严格恒流，顶限压后按 ΔP = 300 psi 反解截断流率（旧版「200 psi 起软衰减」已废弃）。中心血容量按去脂体重（LBW）估算而非总体重（TBW），避免肥胖患者系统性高估（演示以体重分段近似 LBW，正式实现用 LBW/BSA 公式，见契约 A）。再经心肺 gamma 分散得到 AIF、血管床传递得到 TDC；HU 换算系数随成像条件变化（演示值：EID 120 kVp ≈25、80 kVp ≈38、PCCT 70 keV ≈30–33 依材料、40 keV ≈52 HU/(mgI·mL⁻¹)，重建核差异以 ±5% 量级并入）——注意 40 keV 的高 HU 伴随高噪声，正式逆向优化必须同时带 CNR 软约束（见原则一），演示未建模噪声。对比剂浓度档位 300/320/350/370/400 mgI/mL，各档黏度以对应厂家说明书为准。系数为量级示意，正式实现须逐条件用体模标定。仅用于方案沟通，不是临床可用模型。<span id="hp-test"></span></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 0D PHYSICS CHAIN ============ -->
+      <section id="zerod">
+        <div class="sec-head">
+          <span class="no">02 · 0D PHYSICS CHAIN</span>
+          <h2>0D 物理链：从 Hagen–Poiseuille 一路算到 TDC</h2>
+          <p>0D 引擎分四级，每一级都有明确输入、公式与可验证锚点。不同部位换第 4 级参数，不同规格换第 1 级参数——引擎不变，参数集变。</p>
+        </div>
+        <div class="pipe" role="img" aria-label="0D 物理链四级：注射系统、静脉回流与心肺分散、主动脉输入函数、血管床传递与时间密度曲线">
+          <div class="pipe-node"><span class="tag">L1 · 注射系统</span><b>Hagen–Poiseuille + 局部损失</b><span>ΔP = 8μLQ/(πr⁴) + ΔP<sub>minor</sub>（K·ρv²/2）；由 (r, L, μ, Q设) 得 ΔP 与有效波形；限压前恒流、顶限压后分段硬截断</span></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-node"><span class="tag">L2 · 心肺分散</span><b>Gamma 分散核</b><span>外周静脉 → 右心 → 肺 → 左心；CO、中心血容量、LVEF 决定 MTT 与弥散</span></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-node"><span class="tag">L3 · AIF</span><b>主动脉输入函数</b><span>浓度–时间序列，是 0D 给 3D 的唯一耦合面，也是 TDC 的母曲线</span></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-node"><span class="tag">L4 · 血管床 + 成像</span><b>TDC / TEC</b><span>床特异传递核（延迟/弥散/衰减）得浓度 TDC，再 × HU系数(ImagingCondition) 得 HU 曲线</span></div>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <h3>L1 压降修正（本轮）：局部损失不能漏，限流必须是硬截断</h3>
+          <p><strong>漏项一 · 入口/出口局部动压损失（Minor Losses）。</strong>原 L1 只算 Poiseuille 摩擦压降，漏掉了突然收缩/扩张的局部损失 <span class="mono">ΔP<sub>minor</sub> = K·ρv²/2</span>。量级并不小：20G 留置针内径 0.75 mm，打 5 mL/s 时针内流速高达 <strong>11.3 m/s</strong>；光是从 1.5 mm 延长管突然收缩进 0.75 mm 留置针的局部动压损失就高达 <strong>~19 psi</strong>，几乎和导管段 Poiseuille 摩擦压降（<strong>23.9 psi</strong>）一样大。换成 22G（流速 21 m/s），动压损失飙到 <strong>~66 psi</strong>，直接超过摩擦压降。修正：L1 压降公式补上局部损失项，总压 = 导管段摩擦 + 延长管段摩擦 + ΔP<sub>minor</sub>（本页演示已按此实现，K 取收缩/扩张合计的等效系数）。</p>
+          <p><strong>漏项二 · 盐水冲刷段的湍流失效。</strong>盐水冲刷阶段黏度仅 0.7 mPa·s，雷诺数会直接破万，进入完全湍流，Poiseuille 公式失效——L1 必须按段判流态：层流用 Poiseuille，湍流段切换 Darcy–Weisbach / Blasius 型摩擦关系，不许拿层流公式硬算到底。</p>
+          <p><strong>逻辑修正 · 高压注射器不是「200 psi 开始软衰减」。</strong>原型旧代码写的是 <span class="mono">effRate = rateMlS / (1 + Math.max(0, dPtot - 200) / 350)</span>——200 psi 起就提前掉流速，这不符合真实活塞式高压注射器（如 Centargo）的行为：达到限压（如 300 psi）之前是<strong>严格恒流</strong>；一旦顶到 300 psi 限压，瞬间切入恒压限流模式（Pressure-clamped），把流速硬截断在 ΔP = 300 psi 对应的最大流率。修正后的限流逻辑为分段硬截断：<span class="mono">P ≤ P<sub>limit</sub></span> 恒流；<span class="mono">P &gt; P<sub>limit</sub></span> 反解截断流率（摩擦项 ∝ Q、局部损失项 ∝ Q²，联立反解）。本页演示已按此逻辑改写，这样才经得起注射器工程师的推敲。</p>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <h3>部位 × 规格的参数化覆盖（0D 先全覆盖，3D 再挑重点）</h3>
+          <div class="tbl-scroll">
+            <table>
+              <thead><tr><th>维度</th><th>参数集示例</th><th>0D 如何处理</th><th>何时需要升到 3D / 4D flow / PINN</th></tr></thead>
+              <tbody>
+                <tr><td><b>血管床</b></td><td>冠脉、胸/腹主动脉、肝（动/门双入）、肾、头颈、下肢</td><td>每床一组传递核：延迟、弥散宽度、衰减、（肝）双输入权重</td><td>床内有狭窄/分叉/动脉瘤等局部几何主导混合时</td></tr>
+                <tr><td><b>注射规格</b></td><td>18G–24G 留置针、PICC/中心静脉、不同导管长度；对比剂浓度全档 300/320/350/370/400 mgI/mL；20–37 °C 黏度</td><td>L1 换 (r, L, μ) 重算压降（含局部损失）与有效波形；浓度换碘通量；各浓度黏度/密度参数以对应厂家说明书为准</td><td>导管出口射流形态、贴壁分层需看空间分布时</td></tr>
+                <tr><td><b>注射方案</b></td><td>单期、双期（对比剂+盐水）、三期/混合稀释、Test Bolus 小团注</td><td>波形发生器分段矩形/梯形叠加，时长逐段定义</td><td>一般不需要——波形整形是 0D 的主场</td></tr>
+                <tr><td><b>成像条件</b></td><td>EID / CdTe / 深硅 / CdZnTe；80–140 kVp / 40–100 keV；软/锐核；不同重建</td><td>L4 换 HU 换算系数与能谱曲线，同一 TDC 输出多条件 HU 表</td><td>需要空间分辨的 HU 分布（不均匀混合）时进虚拟扫描仪 3D 版</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="margin-top:10px">升维纪律：<strong>先问 0D 能不能答</strong>——峰值、达峰、平台、碘量、压降可行性都是 0D 问题；只有当问题本身带空间（哪里混合不均、哪里滞留、壁面剪切多少）才升 3D；4D flow 用于给 3D 提供实测边界与验证，PINN 用于稀疏测量重建与代理加速，三者不互相替代。</p>
+        </div>
+      </section>
+
+      <!-- ============ ARCHITECTURE ============ -->
+      <section id="arch">
+        <div class="sec-head">
+          <span class="no">03 · ARCHITECTURE</span>
+          <h2>多尺度耦合架构：0D 管全身，3D 管局部，条件管成像</h2>
+          <p>尺度分工是全案的地基：全身循环的时间尺度（数十秒、升量级容积）用 0D 集总参数求解；局部几何的混合、涡流与滞留（毫米–厘米、秒级）用 3D CFD 求解；成像差异不进流场求解、只进换算层——由 ImagingCondition 条件向量统一承载。0D 与 3D 只通过一个明确契约耦合：AIF 时间序列文件。</p>
+        </div>
+        <div class="pipe" role="img" aria-label="耦合管线：注射协议与患者参数进入 0D PBPK 模型生成 AIF，AIF 作为入口边界进入 3D CFD 得到浓度场，再经虚拟扫描仪换算为 HU 或 MR 信号，输出 TEC、合成 DICOM 与报告">
+          <div class="pipe-node"><span class="tag">输入</span><b>注射协议 + 患者参数</b><span>速率/体积/浓度/盐水、体重、CO、LVEF、入路</span></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-node"><span class="tag">0D · 秒级</span><b>PBPK / Bae 模型</b><span>静脉→右心→肺→左心集总室链，输出 AIF</span></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-node"><span class="tag">3D · 分钟级</span><b>CFD 对流–扩散</b><span>AIF 作入口边界；狭窄/分叉/动脉瘤内混合与滞留</span></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-node"><span class="tag">成像</span><b>虚拟扫描仪</b><span>C(x,t) → HU(kVp/keV) 或 MR 信号（Bloch）</span></div>
+        </div>
+        <div class="layers">
+          <div class="layer">
+            <h3>Agent 层（自然语言 → 结构化算例）</h3>
+            <p>解析临床语言（检查类型、患者状态、目标强化），产出<strong>唯一产物：一份 JSON 算例描述</strong>。<span class="rule">红线：Agent 永不直接写 OpenFOAM/SimVascular 配置文件。</span>所有字段经 JSON Schema 校验，越界值在入队前拒绝。</p>
+          </div>
+          <div class="layer">
+            <h3>模板层（Schema → 求解器算例）</h3>
+            <p>版本化模板引擎把算例描述渲染为求解器输入；模板变更走代码评审与回归算例。同一份算例描述可重放、可 diff、可审计——这是 verify-loop 能成立的前提。</p>
+          </div>
+          <div class="layer">
+            <h3>求解层（容器化、双运行态）</h3>
+            <p>离线态：OpenFOAM/SimVascular 容器跑 3D CFD（分钟级）。在线态：纯 0D 模型（秒级）与后续代理模型（FNO/GNN，毫秒级）以同一输入契约提供快速响应。两态共享 AIF 与成像换算模块，避免双份物理。</p>
+          </div>
+          <div class="layer">
+            <h3>成像条件层（厂家无关的关键）</h3>
+            <p>探测器（EID / CdTe / 深硅 / CdZnTe）、采集模式、kVp/keV、能量加权、重建核与重建算法收进 <strong>ImagingCondition 注册表</strong>：每条目带标定来源（体模/文献/厂家谱）与版本，且每条记录除 <span class="mono">hu_per_mgI_ml</span> 外<strong>必须配噪声惩罚因子或参考 CNR 阈值</strong>（逆向优化的软约束，防优化器无脑选 40 keV）；注册表同时预留 <span class="mono">patient_attenuation_factor(weight/Dw, detector_type)</span> 接口。窗宽窗位不进注册表——它属于显示/评估侧的 <strong>EvaluationCondition</strong>，与 imaging 平行存放。新增一台机器 = 新增一条标定记录 + 一组对照测试，<span class="rule">不改求解器、不改 0D 引擎</span>。所有报告与导出强制携带条件向量，脱离条件谈 HU 一律视为无效输出。</p>
+          </div>
+          <div class="layer">
+            <h3>验证层（每个阶段一道门）</h3>
+            <p>解析解、公开基准、文献曲线、网格质量指标全部进自动化测试：checkMesh 指标、Poiseuille 误差、FDA 喷嘴对照均为 CI 门禁，不过门不合并。具体门限见「验证框架」。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ FLAWS ============ -->
+      <section id="flaws">
+        <div class="sec-head">
+          <span class="no">04 · ADVERSARIAL REVIEW</span>
+          <h2>四大硬伤：不先拆掉，P1 做到一半就会卡死</h2>
+          <p>以下每条按同一结构展开：原设想错在哪、物理/工程现实是什么、不修的后果、破局做法，以及它落到哪个阶段、用哪道验收门确认已拆掉。</p>
+        </div>
+
+        <article class="flaw">
+          <div class="flaw-head">
+            <span class="num">01</span>
+            <h3>最致命的物理错配：3D CFD 算不了「团注到达时间」</h3>
+            <span class="sev sev-fatal">致命 · 尺度错配</span>
+          </div>
+          <div class="flaw-grid">
+            <div>
+              <h4>原设想</h4>
+              <p>注射协议 + 血管几何 → OpenFOAM/SimVascular 直接算出目标 ROI 的 TEC、到达时间与峰值。</p>
+              <h4>物理现实</h4>
+              <p>对比剂从肘正中静脉注入，须经右心 → 肺循环 → 左心 → 主动脉才到达冠脉、肝或下肢动脉。3D CFD 只能算局部血管段，把全身循环建成 3D 网格既不现实也不必要。</p>
+            </div>
+            <div>
+              <h4>不修的后果</h4>
+              <p>局部模型入口必须手动给 AIF，而 AIF 本身正由注射协议与心肺循环决定——不解决全身循环，沙盒根本连不上注射器，第一周 demo 就讲不通。</p>
+              <h4>破局</h4>
+              <ul>
+                <li><strong>0D PBPK/Bae 模型</strong>：注射协议 + CO/体重 → 大动脉入口 AIF。</li>
+                <li><strong>3D CFD</strong>：接住 AIF，只算局部复杂几何内的混合、涡流、滞留。</li>
+                <li>耦合契约固定为 AIF 时间序列（见数据契约），两层可独立验证。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="fix"><b>落地：</b>P0 即交付 0D 模型并与 3D 容器并行跑通；P1 的完整 Demo 链路就是「自然语言协议 → 0D AIF → 3D 局部混合 → TEC」。</div>
+          <p class="gate"><b>验收门：</b>0D 模型对至少 2 组已发表团注 TEC 的达峰时间误差 ≤2 s、峰值误差 ≤15%（P0 出口门）。</p>
+        </article>
+
+        <article class="flaw">
+          <div class="flaw-head">
+            <span class="num">02</span>
+            <h3>造影剂不是「被动标量」：黏度与密度分层不能省</h3>
+            <span class="sev sev-high">高危 · 物理缺失</span>
+          </div>
+          <div class="flaw-grid">
+            <div>
+              <h4>原设想</h4>
+              <p>P1 以被动标量（passive scalar）做稳态流 + 团注输运，浓度只随流场对流–扩散，不反作用于流场。</p>
+              <h4>物理现实</h4>
+              <ul>
+                <li><strong>高黏度效应</strong>：碘对比剂黏度为血液的 3–10 倍（随温度与浓度），高流率推注直接改变导管出口局部雷诺数与压降。</li>
+                <li><strong>密度分层</strong>：对比剂显著重于血液，慢流速区（静脉、腹主动脉瘤、重度狭窄远端）会沉底分层，CT 上形成「液–液平面」假象。</li>
+              </ul>
+            </div>
+            <div>
+              <h4>不修的后果</h4>
+              <p>临床最关心的两个现象——高流率推注的真实压降/射流形态、低流速区分层假象——全部模拟不出，医生会直接判定为「玩具」，器械与协议评估的可信度归零。</p>
+              <h4>破局</h4>
+              <ul>
+                <li>P1 允许被动标量跑通 pipeline，但求解器封装必须预留<strong>变黏度/变密度多组分输运</strong>接口（物性随局部浓度场更新）。</li>
+                <li>物性表（黏度–浓度–温度、密度–浓度）作为独立数据模块先行录入并单测。</li>
+                <li>P2 在动脉瘤理想几何上专门复现重力分层作为该接口的验收算例。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="fix"><b>落地：</b>接口先行、实现分期——P1 不背变物性的工期，但架构上绝不把被动标量写死进求解层。</div>
+          <p class="gate"><b>验收门：</b>P1 出口检查接口签名与物性表单测；P2 以分层算例（水平管/动脉瘤囊内液面）定性复现 + 射流压降与解析/文献量级一致。</p>
+        </article>
+
+        <article class="flaw">
+          <div class="flaw-head">
+            <span class="num">03</span>
+            <h3>工程死亡谷：病人特异 STL → 自动化网格</h3>
+            <span class="sev sev-fatal">致命 · 工程风险</span>
+          </div>
+          <div class="flaw-grid">
+            <div>
+              <h4>原设想</h4>
+              <p>P1 理想几何跑通后，P2 直接接 BodyDonor 分割的病人特异 STL 进 snappyHexMesh。</p>
+              <h4>工程现实</h4>
+              <p>CFD 行话：「80% 的时间在画网格。」临床分割 STL 普遍带拓扑缺陷、微小自相交、表面锯齿与出入口截断不平；snappyHexMesh 面对脏 STL 极易崩溃或产出负体积网格，且失败模式不稳定、难自动化。</p>
+            </div>
+            <div>
+              <h4>不修的后果</h4>
+              <p>P2 工期会被逐例手工修网格吞掉，「病人特异」永远停留在演示个案，无法形成可复用的管线，整个阶段死在网格上。</p>
+              <h4>破局</h4>
+              <ul>
+                <li>BodyDonor 与求解器之间强制插入 <strong>STL 自动化清洗管线</strong>：VMTK 中心线提取 + PyVista 修复/平滑、出入口自动截平并加直管延伸段。</li>
+                <li>checkMesh 质量指标（负体积、非正交性、偏斜度）直接接进 verify-loop，不过阈值自动退回清洗管线迭代，不进求解队列。</li>
+                <li>Agent 只产 JSON 算例（见架构红线），网格参数同样走模板。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="fix"><b>落地：</b>清洗管线在 P2 作为独立里程碑先行交付，用一批已知「脏」STL 做回归集；网格成功率作为该阶段的核心 KPI。</div>
+          <p class="gate"><b>验收门：</b>回归集 ≥10 例临床 STL 全自动成网成功率 ≥90%，且全部 checkMesh 硬指标过线（负体积 = 0）。</p>
+        </article>
+
+        <article class="flaw">
+          <div class="flaw-head">
+            <span class="num">04</span>
+            <h3>业务「速度陷阱」：扫描间等不了 CFD</h3>
+            <span class="sev sev-high">高危 · 定位风险</span>
+          </div>
+          <div class="flaw-grid">
+            <div>
+              <h4>原设想</h4>
+              <p>（隐含）沙盒算出结果后指导当次扫描的注射——默认用户愿意等计算完成。</p>
+              <h4>业务现实</h4>
+              <p>忙碌的 CT/MR 扫描间里，技师不可能等 3D CFD 算 15 分钟再给病人打药；哪怕 2 分钟，在常规 CCTA 流程里也不可接受。把分钟级工具塞进秒级流程，产品形态从第一天就错位。</p>
+            </div>
+            <div>
+              <h4>不修的后果</h4>
+              <p>临床落地路径堵死，只剩「演示好看、没人能用」；同时团队会为了追速度去砍物理保真度，两头落空。</p>
+              <h4>破局：双运行态切割</h4>
+              <ul>
+                <li><strong>离线态（3D CFD，分钟级）</strong>：科研、器械评估、协议开发、销售演示——如直观展示双筒注射器盐水冲刷/混合推注如何省药并拉平峰值平台。</li>
+                <li><strong>在线态（0D 秒级 / 代理模型毫秒级）</strong>：0D PBPK 先以秒级响应顶上；再用离线态批量产出的数千组 CFD 数据训练轻量代理模型（FNO/GNN）做到毫秒级——后者才是未来进扫描间或注射器工作站的形态。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="fix"><b>落地：</b>离线态从 P1 起就按「数据集生产」的标准留存每组算例的输入/输出，为 P3 代理模型攒训练数据——不是 P3 才想起来的事。</div>
+          <p class="gate"><b>验收门：</b>P1 出口时算例库 schema 与留存流程就位；P3 代理模型对留出 CFD 算例的 TEC 峰值误差 ≤10%、单次推理 &lt;100 ms。</p>
+        </article>
+      </section>
+
+      <!-- ============ VISION ============ -->
+      <section id="vision">
+        <div class="sec-head">
+          <span class="no">05 · UPSIDE</span>
+          <h2>升维三方向：从「算一条曲线」到核武器</h2>
+          <p>只停留在浓度曲线，天花板太低。三条升维线分别把沙盒接到成像物理、Agent 优化与真实临床数据上——它们共享同一套 0D–3D 底座，是 P3 的主战场，也可以在 P1 后以最小形态提前验证。</p>
+        </div>
+        <div class="vision-grid">
+          <article class="vision">
+            <span class="k">方向一 · In-Silico Imaging · 厂家无关</span>
+            <h3>虚拟扫描仪：同一浓度场，多台「机器」分别成像</h3>
+            <p>医生不看 C(t)，看 HU 与信号强度——而 HU 依机器而变。虚拟扫描仪按 ImagingCondition 把同一浓度场 C(x,y,z,t) 分别成像：</p>
+            <ul>
+              <li><strong>CT 多条件矩阵</strong>：EID（80/100/120/140 kVp）× PCCT 三材料（CdTe / 深硅 / CdZnTe，40–100 keV 单能）× 软/锐重建核，输出一张<strong>跨条件 HU 对照表</strong>——直接回答「低管电压 + 低碘量」在谁家机器上等效、在谁家不等效。</li>
+              <li><strong>独立对比剂评估</strong>：固定浓度场、只换条件向量，差异全部归因于成像链——这正是脱离厂家话术、横向评对比剂与协议的实验设计。</li>
+              <li><strong>MR</strong>：浓度代入 Bloch 方程（T1/T2* 缩短、TR/TE、翻转角）；对 Gd-EOB-DTPA 等肝胆特异性对比剂，在 0D 模型加<strong>肝细胞摄取室</strong>，模拟动脉期 → 门脉期 → 肝胆特异期的信号演变。</li>
+              <li><strong>闭环</strong>：每种条件各输出一份带条件标注的合成 4D DICOM，喂给 cvi42 或影像组学管线。</li>
+            </ul>
+            <p class="punch">杀招问题：「注射速率改变 1 mL/s，下游影像组学特征漂移多少——在 CdTe 上和在深硅上一样吗？」——只有条件化全链路沙盒能定量回答。</p>
+          </article>
+          <article class="vision">
+            <span class="k">方向二 · Inverse Design</span>
+            <h3>逆向优化：Agent 的真正主场</h3>
+            <p>正向仿真只是计算器；逆向优化才是 Agent 闭环。典型输入长这样：</p>
+            <blockquote>患者 85 kg，LVEF 35%（心功能不全），疑似冠脉重度狭窄。要求冠脉强化维持 350–400 HU 至少 6 秒，且总碘量最小。给出多期相注射协议。</blockquote>
+            <ul>
+              <li>Agent 把 0D–3D 沙盒当黑盒环境，调用<strong>贝叶斯优化</strong>，约 20 轮迭代内调优速率、体积、盐水比例（必要时多期相分段）。</li>
+              <li>在线态用 0D/代理模型做快速内层搜索，候选最优解再回离线态 3D 复核。</li>
+              <li>输出协议 + 预测 TEC + <strong>置信区间</strong>，不达标时明确报不可行与最近可行解，不硬凑。</li>
+            </ul>
+            <p class="punch">本页上方的「逆向试算」即此能力的 0D 最小预览。</p>
+          </article>
+          <article class="vision">
+            <span class="k">方向三 · Twin Calibration</span>
+            <h3>Test Bolus 校准：数字孪生的最后一公里</h3>
+            <p>病人特异仿真最大的痛点是边界条件未知（血管阻力、心输出量因人而异）。临床现成的流程正好给了校准数据：</p>
+            <ul>
+              <li>CCTA 常规先打 <strong>10–15 mL Test Bolus</strong> 测峰值时间，得到约 20 s 的实测 TEC。</li>
+              <li>用这条实测曲线反向拟合该患者专属的 0D 心肺循环参数（CO、中心血容量、分散度）。</li>
+              <li>校准后的数字孪生再预测主团注（Main Bolus）曲线，指导正式扫描的触发与协议微调。</li>
+            </ul>
+            <p class="punch">它把「物理仿真」与「真实临床」接上：每位患者先校准、后预测，个体差异不再靠经验拍。</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- ============ ROADMAP ============ -->
+      <section id="roadmap">
+        <div class="sec-head">
+          <span class="no">06 · ROADMAP</span>
+          <h2>P0–P3 路线图：细到任务、交付物与验收门</h2>
+          <p>每阶段一道硬门：不过门不进下一阶段。最大的结构性好处是——P0 结束时手里已有一个能连注射协议出曲线的可用原型，讲故事不依赖 3D 网格调通。</p>
+        </div>
+        <div class="phase-tabs" role="tablist" aria-label="阶段选择">
+          <button class="phase-tab" role="tab" id="tab-p0" aria-selected="true" aria-controls="panel-p0" data-phase="p0" type="button">P0 · 第 1 周<small>最小闭环</small></button>
+          <button class="phase-tab" role="tab" id="tab-p1" aria-selected="false" aria-controls="panel-p1" data-phase="p1" type="button">P1 · 第 2–3 周<small>0D 驱动 3D Demo</small></button>
+          <button class="phase-tab" role="tab" id="tab-p2" aria-selected="false" aria-controls="panel-p2" data-phase="p2" type="button">P2 · 第 4–6 周<small>病人特异 + 变物性</small></button>
+          <button class="phase-tab" role="tab" id="tab-p3" aria-selected="false" aria-controls="panel-p3" data-phase="p3" type="button">P3 · 持续<small>优化闭环 + 代理模型</small></button>
+        </div>
+
+        <div class="phase-panel" role="tabpanel" id="panel-p0" aria-labelledby="tab-p0">
+          <h3>P0 — 0D 全链路（H–P → TDC）+ 成像条件 v1 + OpenFOAM 容器化</h3>
+          <p class="obj">目标：三个独立最小件各自跑通——0D 全链路秒出 TDC；成像条件注册表先落一台 PCCT + 一台 EID 两条标定；容器内 CFD 复现解析解。</p>
+          <div class="phase-cols">
+            <div>
+              <h4>任务清单</h4>
+              <ul>
+                <li><strong>L1 注射系统模块</strong>：Hagen–Poiseuille 实现——(针/导管 r、L、对比剂 μ(浓度,温度)、设定 Q) → ΔP 与有效入静脉波形；压降必须含<strong>局部损失项 ΔP<sub>minor</sub> = K·ρv²/2</strong>（20G@5 mL/s ≈19 psi、22G ≈66 psi，与摩擦压降同量级，不许漏）；按段判流态，盐水段（μ ≈0.7 mPa·s、Re 破万）走湍流摩擦关系；限流改为<strong>分段硬截断</strong>：P ≤ P<sub>limit</sub>（如 300 psi）严格恒流，P &gt; P<sub>limit</sub> 按 ΔP = P<sub>limit</sub> 反解截断流率——废弃旧原型「200 psi 起软衰减」公式。r 四次方敏感性与硬截断拐点必须有数值测试钉住。</li>
+                <li>0D 模型结构定版：有效波形 → 外周静脉 → 右心 → 肺循环 → 左心 → 主动脉根部的集总室链；参数（CO、中心血容量）全部显式入配置；<strong>中心血容量按 LBW（去脂体重）或 BSA 标定，不按总体重（TBW）</strong>——旧原型 <span class="mono">cbv = 11.5 × weight(TBW)</span> 对肥胖患者（如 110 kg）会严重高估血容量、导致逆向协议系统性过量给药，P0 直接切换。</li>
+                <li><strong>CO 贝叶斯三层落 Schema</strong>：契约 A 的 patient 段按 L1 群体先验 / L2 影像增强 / L3 Test Bolus 校准三层结构化（字段见契约 A），每个临床参数带来源标注（如 <span class="mono">co_source</span>），下游报告据此给置信区间。</li>
+                <li><strong>对比剂参数表扩档</strong>：浓度覆盖 300/320/350/370/400 mgI/mL 全档，各档黏度–浓度–温度与密度参数以对应厂家说明书为准录入并单测。</li>
+                <li>实现注射波形发生器：单期/双期/三期（对比剂 + 盐水 + 混合）分段波，支持速率、体积、浓度、时长、冲刷比例。</li>
+                <li>血管床参数集 v1：冠脉、主动脉、肝三床的传递核参数（延迟/弥散/衰减）入配置，新床只加参数不改引擎。</li>
+                <li><strong>ImagingCondition 注册表 v1</strong>：先落两条标定——PCCT CdTe 70 keV 与 EID 120 kVp 的 HU 换算曲线（体模/文献来源标注）；每条记录除 hu_per_mgI_ml 外<strong>必须配噪声惩罚因子或参考 CNR 阈值</strong>（逆向优化软约束）；预留 <span class="mono">patient_attenuation_factor(weight/Dw, detector_type)</span> 接口签名；条件向量进算例 Schema，报告强制携带；窗宽窗位拆入独立的 EvaluationCondition（display 字段），不进 imaging。</li>
+                <li>AIF 输出契约 v1：CSV/JSON 时间序列（t, C），单位与采样间隔写死进 schema。</li>
+                <li>文献对照集：收集 ≥2 组已发表团注 TEC/AIF 曲线数字化存档，作为回归基线。</li>
+                <li>OpenFOAM 容器化：固定版本镜像 + Poiseuille 直管算例脚本（层流、稳态），一键运行出速度剖面。</li>
+                <li>仓库骨架：算例 JSON Schema v1、模板渲染占位、CI 跑 0D 单测 + 容器验证脚本。</li>
+              </ul>
+            </div>
+            <div>
+              <h4>交付物</h4>
+              <ul>
+                <li>纯 Python 0D 全链路模型（H–P → TDC，秒级）</li>
+                <li>ImagingCondition 注册表 v1（2 条标定 + 扩展规范）</li>
+                <li>Docker 化 OpenFOAM Poiseuille 验证脚本</li>
+                <li>AIF 数据契约 + 算例 Schema v1（含 catheter 与 imaging 字段）</li>
+              </ul>
+              <h4>不做</h4>
+              <ul>
+                <li class="not-do">不做 3D 团注输运、不接真实几何、不做 UI 美化；成像条件先落 2 条，其余材料/核在 P1/P3 逐条扩展，不在 P0 贪全</li>
+              </ul>
+            </div>
+          </div>
+          <div class="gate-box"><b>验收门：</b>0D 对文献曲线达峰时间误差 ≤2 s、峰值误差 ≤15%；H–P 模块压降与解析值误差 &lt;2%、管径四次方标度测试通过；同一 TDC 在两条成像条件下输出的 HU 差异方向与体模/文献一致；Poiseuille 中心流速与解析解误差 &lt;2%；全部可在干净环境一条命令复现。</div>
+        </div>
+
+        <div class="phase-panel" role="tabpanel" id="panel-p1" aria-labelledby="tab-p1" hidden>
+          <h3>P1 — 0D 驱动 3D（理想几何）+ 虚拟 HU 转换</h3>
+          <p class="obj">目标：完整 Demo 链路贯通——自然语言协议进，TEC 与虚拟强化动画出；被动标量先行，但变物性接口就位。</p>
+          <div class="phase-cols">
+            <div>
+              <h4>任务清单</h4>
+              <ul>
+                <li>理想几何库：直管、分叉、狭窄（50%/75%）、动脉瘤四类参数化几何，网格模板随几何类型版本化。</li>
+                <li>耦合接通：AIF 文件作 3D 入口时变边界；对流–扩散被动标量输运；ROI 体平均浓度采样输出 TEC。</li>
+                <li>虚拟 HU 换算模块（条件化）：C → HU | ImagingCondition，EID 80/100/120 kVp + PCCT CdTe 多 keV 至少五档，与 0D 曲线共用同一实现；新增深硅标定一条，验证「加条件 = 加标定」的扩展路径。</li>
+                <li>变物性接口预留：物性表模块（黏度/密度–浓度–温度）+ 求解器封装接口签名冻结，P1 内只挂被动标量实现。</li>
+                <li>Agent 入口：自然语言 → JSON 算例（Schema 校验 + 越界拒绝 + 全程留痕）。</li>
+                <li>算例库留存：每组算例的输入 JSON、AIF、TEC、关键场量快照按统一 schema 入库（为 P3 代理模型攒数据）。</li>
+                <li>演示脚本一：双筒盐水冲刷对比算例（有/无冲刷的峰值平台与碘量差异）作为销售演示标准件。</li>
+                <li><strong>演示脚本二（P1 核心产物 · 跨厂家/跨条件对比）</strong>：固定同一套注射协议与患者（同一条 0D/3D 浓度曲线），并排输出 <strong>EID 120 kVp、EID 80 kVp、PCCT CdTe 70 keV、PCCT 深硅 70 keV</strong> 四条 HU 曲线（同图 + 对比表，含各条件 CNR 标注）——一张图讲清「独立于厂家之外的对比剂评估」，与盐水冲刷演示并列为 P1 两张王牌演示图。</li>
+              </ul>
+            </div>
+            <div>
+              <h4>交付物</h4>
+              <ul>
+                <li>端到端 Demo：协议 → AIF → 3D 混合 → TEC + 虚拟强化动画</li>
+                <li>跨厂家/跨条件对比图（四条件 HU 曲线并排，P1 核心演示产物）</li>
+                <li>HU 换算模块与物性表 v1</li>
+                <li>算例库（schema + 首批 ≥50 组）</li>
+              </ul>
+              <h4>不做</h4>
+              <ul>
+                <li class="not-do">不做脉动流、不接病人 STL、PINN 不进主线</li>
+              </ul>
+            </div>
+          </div>
+          <div class="gate-box"><b>验收门：</b>Demo 链路无人值守跑通；理想狭窄几何的 ROI 达峰延迟与 0D-only 结果差异方向正确（局部弥散使峰展宽）；变物性接口与物性表单测全绿；算例库留存流程就位。</div>
+        </div>
+
+        <div class="phase-panel" role="tabpanel" id="panel-p2" aria-labelledby="tab-p2" hidden>
+          <h3>P2 — STL 自动清洗管线 + 变黏度/密度 + 脉动流</h3>
+          <p class="obj">目标：跨过工程死亡谷——BodyDonor 真实血管 STL 全自动成网可算；补上临床可信度必需的变物性与脉动流。</p>
+          <div class="phase-cols">
+            <div>
+              <h4>任务清单</h4>
+              <ul>
+                <li>STL 清洗管线：PyVista 修复/平滑 → VMTK 中心线与出入口识别 → 自动截平 + 直管延伸段 → 表面质量报告，每步可单独回归。</li>
+                <li>网格质量门接 verify-loop：checkMesh 指标自动判定，不过线退回清洗管线调参迭代，全程无人工修网。</li>
+                <li>脏 STL 回归集：≥10 例已知缺陷的临床分割 STL 固化进测试集。</li>
+                <li>变物性实现：变黏度/变密度多组分输运接通 P1 预留接口；动脉瘤几何重力分层算例（液–液平面定性复现）。</li>
+                <li>脉动流：入口流量波形（心动周期参数化），WSS/压降时均量输出；与稳态结果做差分对照。</li>
+                <li>FDA 喷嘴基准：公开几何与参考数据对照，作为求解设置可信度的外部锚点。</li>
+                <li>BodyDonor 接口：分割产物（STL + 元数据）的导入契约与失败回执格式定版。</li>
+              </ul>
+            </div>
+            <div>
+              <h4>交付物</h4>
+              <ul>
+                <li>STL 自动清洗 + 成网管线（带质量报告）</li>
+                <li>变物性 + 脉动流求解能力</li>
+                <li>FDA 喷嘴基准验证报告</li>
+              </ul>
+              <h4>不做</h4>
+              <ul>
+                <li class="not-do">不做 FSI（流固耦合）、不做 1D 全身网络（0D 已够用）</li>
+              </ul>
+            </div>
+          </div>
+          <div class="gate-box"><b>验收门：</b>回归集全自动成网成功率 ≥90% 且负体积 = 0；分层算例定性复现；FDA 喷嘴关键量（压降/射流长度）落入公开参考区间。</div>
+        </div>
+
+        <div class="phase-panel" role="tabpanel" id="panel-p3" aria-labelledby="tab-p3" hidden>
+          <h3>P3 — 逆向优化 Agent + Test Bolus 校准 + 代理模型</h3>
+          <p class="obj">目标：从计算器变核武器——给定目标反推协议、用实测小团注校准个体、把离线 CFD 蒸馏成毫秒级在线模型。持续迭代，无固定终点。</p>
+          <div class="phase-cols">
+            <div>
+              <h4>任务清单</h4>
+              <ul>
+                <li>逆向优化：贝叶斯优化服务（目标/约束以结构化形式声明：HU 区间、平台时长、碘量上限）；0D/代理内层搜索 + 3D 离线复核双层结构；输出带置信区间与不可行报告。</li>
+                <li>Test Bolus 校准模块：实测 TEC 导入 → 0D 参数拟合（CO、中心血容量、分散度）→ 主团注预测；拟合残差与参数不确定性一并输出。</li>
+                <li>代理模型：以算例库（P1 起留存，目标数千组）训练 FNO/GNN 代理；严格留出集评估；推理服务与 0D 共用输入契约。</li>
+                <li>虚拟扫描仪扩展（厂家无关做满）：补齐 CdZnTe 与深硅全 keV 曲线、锐利核与不同重建算法的标定，输出跨厂家/跨条件对比剂评估报告模板；MR Bloch 信号与肝细胞摄取室（Gd-EOB-DTPA 三期相）并行推进。</li>
+                <li>0D 逆推产品化：目标 TDC → (速率, 体积, 时长, 针规格, 黏度/温度) 联合搜索，压降与注射器限压作硬约束；多部位参数集补齐肾、头颈、下肢。</li>
+                <li>合成 4D DICOM 导出：喂 cvi42 / 影像组学管线，做协议敏感性（特征漂移）定量研究。</li>
+                <li>PINN 实验线：稀疏 4D flow 重建/超分辨独立探索，与主线求解器做差分对照，不达标不并入。</li>
+              </ul>
+            </div>
+            <div>
+              <h4>交付物</h4>
+              <ul>
+                <li>逆向优化 Agent（目标 HU → 最优协议）</li>
+                <li>Test Bolus 数字孪生校准流程</li>
+                <li>毫秒级代理模型服务</li>
+                <li>合成 4D DICOM 导出</li>
+              </ul>
+              <h4>不做</h4>
+              <ul>
+                <li class="not-do">不承诺进临床流程的产品化时间表；临床相关输出始终标注研究用途</li>
+              </ul>
+            </div>
+          </div>
+          <div class="gate-box"><b>验收门（滚动）：</b>逆向优化在标准病例集上 20 轮内达标率与碘量节省对基线协议可量化；代理模型留出集 TEC 峰值误差 ≤10%、推理 &lt;100 ms；校准后主团注达峰预测误差优于未校准基线。</div>
+        </div>
+      </section>
+
+      <!-- ============ CONTRACTS ============ -->
+      <section id="contracts">
+        <div class="sec-head">
+          <span class="no">07 · CONTRACTS</span>
+          <h2>接口与数据契约：细粒度落在纸面上</h2>
+          <p>跨层只认契约不认实现。以下三份契约在 P0/P1 定版，后续阶段只许向后兼容地扩展。</p>
+        </div>
+        <div class="card">
+          <h3>契约 A · 算例描述（Agent 的唯一产物）</h3>
+          <p>自然语言经 Agent 解析后只允许产出此 JSON；Schema 校验失败即拒绝入队。求解器模板由它渲染，同一算例可重放、可 diff。</p>
+          <pre class="code">{
+  "case_id": "ccha-0001",
+  "patient": {
+    "weight_kg": 85, "height_cm": 172, "age_y": 63, "sex": "M", "heart_rate_bpm": 72,
+    "lbw_kg": 61.5, "bsa_m2": 1.98,
+    "co_l_min": 4.1, "co_source": "measured | estimated_from_demographics | test_bolus_calibrated",
+    "lvef_pct": 35, "lvef_source": "measured | estimated_from_demographics",
+    "co_bayes": {
+      "layer_used": "L1 | L2 | L3",
+      "L1_prior":  { "co_mean_l_min": 4.6, "co_sd_l_min": 0.9,
+                     "basis": "height + LBW + age + sex + HR (Bae allometric)" },
+      "L2_imaging": { "lvot_vti_cm": null, "lvot_area_cm2": null,
+                      "ea_ratio": null, "pc_mri_spectrum_ref": null },
+      "L3_calibration": { "source": "test_bolus | bolus_tracking",
+                          "fit_window_s": 15, "fitted_co_l_min": null, "fitted_ptt_s": null }
+    },
+    "cbv_basis": "LBW | BSA"
+  },
+  "injection": {
+    "route": "median_cubital_vein",
+    "catheter": { "gauge": "20G", "inner_d_mm": 0.75, "length_mm": 32,
+                  "viscosity_mpa_s": 8.0, "temp_c": 37 },
+    "injector": { "type": "piston", "pressure_limit_psi": 300, "limit_mode": "pressure_clamped" },
+    "phases": [
+      { "agent": "contrast", "rate_ml_s": 5.0, "volume_ml": 60, "iodine_mg_ml": 350 },
+      { "agent": "saline",   "rate_ml_s": 5.0, "volume_ml": 30 }
+    ]
+  },
+  "imaging":  { "detector_type": "pcct | eid", "detector_material": "CdTe | deep_silicon | CdZnTe | scintillator",
+                "acquisition_mode": "single_source_spectral", "spectrum": "70keV | 120kVp",
+                "energy_weighting": "photon_counting | energy_integrating",
+                "kernel": "soft", "recon": "iterative",
+                "calibration": { "hu_per_mgI_ml": 32, "noise_penalty": 1.0, "cnr_ref_min": null,
+                                 "patient_attenuation_factor": "fn(weight/Dw, detector_type)" } },
+  "display":  { "window": { "ww": 800, "wl": 100 }, "roi_sampling": "mean | median | max" },
+  "geometry": { "source": "ideal | bodydonor_stl", "type": "stenosis", "stenosis_pct": 75 },
+  "solver":   { "mode": "offline_3d | online_0d", "pulsatile": false,
+                "species": "passive | variable_property" },
+  "outputs":  ["aif", "tdc_roi", "hu_map_by_condition", "synthetic_dicom"]
+}</pre>
+          <p>落点说明：<span class="mono">catheter</span> 承载 Hagen–Poiseuille 输入（缺失时不许用默认值静默跑，必须报错或显式标注假设），<span class="mono">injector.pressure_limit_psi / limit_mode</span> 承载分段硬截断限流；<span class="mono">imaging</span> 承载成像条件向量（每份输出必须回带它，跨条件比较时逐字段 diff），其 <span class="mono">calibration</span> 必须含噪声惩罚/CNR 字段与患者衰减接口。<strong>本轮两处结构修正：</strong>① <span class="mono">patient</span> 补参数来源标注（<span class="mono">co_source</span> 等 *_source 枚举）与贝叶斯三层 CO 结构（<span class="mono">co_bayes</span>：L1 先验 / L2 影像 / L3 校准逐层可空、layer_used 标明实际生效层），血容量基准切到 LBW/BSA（<span class="mono">cbv_basis</span>），不再按 TBW 直算；② 窗宽窗位从 imaging 拆出，与之平行的 <span class="mono">display</span> 字段即 EvaluationCondition（窗宽窗位 + ROI 采样方式），物理层与显示层分开。对比剂浓度枚举扩为 300 | 320 | 350 | 370 | 400 mgI/mL，各档黏度/密度以厂家说明书为准。</p>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>契约 B · AIF 时间序列（0D → 3D 唯一耦合面）</h3>
+            <p>字段：<span class="mono">t_s</span>（自注射起秒）、<span class="mono">c_mgI_ml</span>（碘浓度）。采样间隔 P0 定为 0.5 s，总时长覆盖至强化回落至峰值 10% 以下。3D 侧只读此文件作入口边界，禁止在 3D 算例里另行手填波形——从制度上堵死硬伤 01 的回潮。</p>
+          </div>
+          <div class="card">
+            <h3>契约 C · 网格质量回执（清洗管线 → verify-loop）</h3>
+            <p>每例 STL 成网后必须产出回执：负体积数、最大非正交性、最大偏斜度、最小体积。硬门：<strong>负体积 = 0</strong>；其余指标超阈值自动退回清洗管线迭代并记录轮次，超过上限标记为人工介入个案，不静默放行。</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>运行态与使用场景对照</h3>
+          <div class="tbl-scroll">
+            <table>
+              <thead><tr><th>运行态</th><th>延迟</th><th>物理保真</th><th>场景</th><th>阶段</th></tr></thead>
+              <tbody>
+                <tr><td><b>离线 3D CFD</b></td><td>分钟级</td><td>全 3D + 变物性 + 脉动</td><td>科研、器械评估、协议开发、销售演示（盐水冲刷省药演示）</td><td>P1 起</td></tr>
+                <tr><td><b>在线 0D</b></td><td>秒级</td><td>集总参数 AIF/TEC</td><td>协议快速预演、逆向优化内层搜索、Test Bolus 校准</td><td>P0 起</td></tr>
+                <tr><td><b>在线代理模型</b></td><td>毫秒级（&lt;100 ms）</td><td>CFD 蒸馏近似</td><td>注射器工作站/扫描间嵌入形态、批量协议筛选</td><td>P3</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VERIFY ============ -->
+      <section id="verify">
+        <div class="sec-head">
+          <span class="no">08 · VERIFICATION</span>
+          <h2>验证框架：沿用 verify-loop，先写失败测试</h2>
+          <p>仿真软件的可信度来自可复现的对照链，而不是单次好看的结果图。每一层物理都有自己的锚点，全部进 CI。</p>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>锚点链（由便宜到昂贵）</h3>
+            <ul class="check-list">
+              <li><b>解析解</b>：Poiseuille 速度剖面与压降——求解设置的第一道门（P0）</li>
+              <li><b>文献曲线</b>：已发表团注 TEC/AIF——0D 模型参数与实现的回归基线（P0）</li>
+              <li><b>公开基准</b>：FDA 喷嘴 CFD 基准——3D 求解设置的外部可信锚（P2）</li>
+              <li><b>网格质量门</b>：checkMesh 指标自动判定，脏 STL 回归集常驻（P2）</li>
+              <li><b>差分测试</b>：稳态 vs 脉动、被动标量 vs 变物性、0D vs 代理模型——同算例多路径互检（P1 起）</li>
+              <li><b>实测校准对照</b>：Test Bolus 拟合残差与主团注预测误差——与临床数据的最终对照（P3）</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>纪律</h3>
+            <ul class="check-list">
+              <li>每个新物理效应先写失败测试/对照算例，再写实现（verify-loop）</li>
+              <li>模板与 Schema 变更必须跑全量回归算例，结果 diff 可见才合并</li>
+              <li>所有对外数值（演示、文章、销售材料）必须能标注其验证锚点与误差量级</li>
+              <li>代理模型永远标注适用域：超出训练参数范围的查询返回低置信标记，不静默外推</li>
+              <li>PINN 实验线与主线同标准：过不了同一套锚点链，就不并入主线</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ AMENDMENTS ============ -->
+      <section id="amendments">
+        <div class="sec-head">
+          <span class="no">08.5 · CORRECTIONS &amp; ENRICHMENTS · 2026-11-30 复核轮</span>
+          <h2>本轮修正与 Enrich：先修错，再加料，分开记账</h2>
+          <p>这一轮复核发现的问题分两类：<strong>修正</strong>是原设计/原型里确实错了或漏了的（不修会被注射器工程师和物理事实直接击穿）；<strong>Enrich</strong>是原设计没错、但能显著加厚的做法。两者分开写、分开验收，不许用新功能掩盖旧错误。</p>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>修正（Corrections）</h3>
+            <ul class="check-list">
+              <li><b>0D 压降补局部损失</b>：L1 公式补 ΔP<sub>minor</sub> = K·ρv²/2。20G（内径 0.75 mm）@5 mL/s 针内流速 11.3 m/s，1.5 mm 延长管突然收缩进留置针的局部损失 ~19 psi，与导管段摩擦压降 23.9 psi 同量级；22G（流速 21 m/s）达 ~66 psi、超过摩擦压降。另：盐水冲刷段黏度仅 0.7 mPa·s、雷诺数破万进入完全湍流，Poiseuille 失效，须按流态切换摩擦模型。（落点：§02 L1 修正卡、P0 任务、本页演示）</li>
+              <li><b>限流逻辑改分段硬截断</b>：废弃原型 <span class="mono">effRate = rateMlS / (1 + Math.max(0, dPtot − 200) / 350)</span> 的「200 psi 软衰减」。真实活塞式注射器（如 Centargo）限压（如 300 psi）前严格恒流，顶限压瞬间切恒压限流（Pressure-clamped）：P ≤ P<sub>limit</sub> 恒流，P &gt; P<sub>limit</sub> 反解 ΔP = 300 psi 对应的截断流率。（落点：§02、契约 A injector 字段、本页演示已改）</li>
+              <li><b>ImagingCondition 加噪声/CNR 约束</b>：原注册表只存 hu_per_mgI_ml、只约束 HU 不约束噪声——换 PCCT 时逆向优化器会无脑选 40 keV。每条标定记录必须配噪声惩罚因子或参考 CNR 阈值（至少软约束）；并预留 patient_attenuation_factor(weight/Dw, detector_type) 接口，展示 PCCT 在肥胖患者上为何比 EID 更稳。（落点：§00 原则一、§03 成像条件层、P0 任务、契约 A calibration）</li>
+              <li><b>契约 A 补参数来源标注</b>：patient 段每个临床参数带来源枚举，如 co_source: "measured" | "estimated_from_demographics" | "test_bolus_calibrated"——不标注，下游报告分不清实测值与体重估算值，也给不出合理置信区间。（落点：契约 A）</li>
+              <li><b>血容量切 LBW/BSA</b>：废弃原型 cbv = 11.5 × 总体重（TBW）。110 kg 肥胖患者脂肪血供极少，按 TBW 算严重高估中心血容量、逆向协议系统性过量给药；P0 正式实现直接切 LBW 或 BSA（cbv_basis 字段显式声明）。（落点：P0 任务、契约 A、本页演示近似实现）</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Enrich（增强）</h3>
+            <ul class="check-list">
+              <li><b>窗宽窗位拆为 EvaluationCondition</b>：ww/wl 不改原始 HU、只改可读强化判断，从 ImagingCondition 拆出，在契约 A 里与 imaging 平行单列 display 字段（窗宽窗位 + ROI 采样方式），防后续代码把物理层与显示层混在一起。（落点：§00 原则一、契约 A）</li>
+              <li><b>P1 增加跨厂家/跨条件对比演示</b>：在既有「有/无盐水冲刷」演示之外，P1 增第二张王牌演示图——固定同一套注射协议与患者（同一条 0D/3D 浓度曲线），并排输出 EID 120 kVp、EID 80 kVp、PCCT CdTe 70 keV、PCCT 深硅 70 keV 四条 HU 曲线，把「独立于厂家之外的对比剂评估」做成不需要解释的核心演示产物。（落点：P1 任务与交付物）</li>
+              <li><b>贝叶斯三层 CO 落进 JSON Schema</b>：已定决策（L1 群体先验 / L2 影像增强 / L3 Test Bolus 校准）此前只在文字层，本轮落进契约 A 的 co_bayes 结构：三层字段逐层可空、layer_used 标明实际生效层、L3 带拟合窗口（15 s）与拟合产出（CO、PTT）字段。（落点：契约 A、P0 任务）</li>
+              <li><b>对比剂扩全档</b>：浓度枚举由 300/350/370 扩为 300/320/350/370/400 mgI/mL，各档黏度、浓度等参数均参考对应厂家说明书录入。（落点：§02 参数表、P0 任务、本页演示下拉）</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ DECISIONS ============ -->
+      <section id="decisions">
+        <div class="sec-head">
+          <span class="no">09 · DECISIONS</span>
+          <h2>已定决策与开放问题</h2>
+          <p>已定项不再反复讨论。2026-11-30 一轮拍板后，原 5 个开放问题全部收口并移入「已定」；仅代理模型路线（FNO / GNN）留待定，与 cvi42 的接口单列为额外项，不计入这 5 个问题。</p>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>已定</h3>
+            <ul class="check-list decided">
+              <li>团注模拟器先行，4D flow 模拟器在后（更独特、更贴对比剂业务、更快讲明白）</li>
+              <li><b>原则一（2026-11-28 定）：逆向不限于 PCCT</b>——从一台 PCCT（CdTe）展开，成像条件向量（探测器材料 CdTe/深硅/CdZnTe/EID、采集模式、能量积分、重建核、窗值）为一等输入，目标是厂家无关的独立对比剂评估</li>
+              <li><b>原则二（2026-11-28 定）：0D 从 Hagen–Poiseuille 到 TDC 做完整仿真式逆推</b>——管径、黏度、时长共同塑形团注；不同部位/规格先用 0D 参数集覆盖，3D 网格、4D flow、PINN 为更重更准的后续计算层</li>
+              <li>多尺度分工定版：0D 管全身输运、3D 管局部混合，AIF 为唯一耦合面</li>
+              <li>主求解器用成熟方案（OpenFOAM/SimVascular）容器化；PINN 只走实验线</li>
+              <li>Agent 只产 JSON 算例，永不直接写求解器配置</li>
+              <li>双运行态切割：离线 CFD 做科研/演示/数据生产，在线 0D/代理做产品形态</li>
+              <li>几何两步走：参数化理想几何先行，病人特异 STL 经清洗管线在 P2 接入（BodyDonor 供几何）</li>
+              <li>验证沿用 verify-loop + 差分测试 + 硬门控，与既有项目同一套纪律</li>
+              <li><b>成像条件标定来源（2026-11-30 定）</b>：首选 PCCT-CdTe 与 EID 的 HU 标定曲线，从厂家能谱数据结合文献起步；其余探测器材料与重建核的标定滚动补入注册表</li>
+              <li><b>v1 首发场景与 0D 范围（2026-11-30 定）</b>：v1（P0–P1）直接锁定 CCTA 与 CTPA 为唯二首发场景；0D 不做复杂的 1D 动脉树、不做肝脏双血供隔室，只写死「右心–肺循环–左心–主动脉根部」4 个核心隔室的方程，先把 IDR、CO、盐水冲刷三个变量调通，其余后续滚动补</li>
+              <li><b>CO 输入：贝叶斯渐进式三层（2026-11-30 定）</b>：增强扫描时约 90% 患者没有同步 CO，缺什么就用下一级补位——<b>L1 兜底层</b>（零先验，100% 患者都有）：基于身高、体重（或去脂体重 LBW）、年龄、性别、心率，用生理异速生长公式（如 Bae 原版公式）给出 CO 与血容量的群体先验均值；<b>L2 影像增强层</b>（有近期超声/MR 时触发）：首选 CO 代理为 LVOT VTI（左室流出道速度时间积分）× 瓣口面积 × 心率 = 真实 CO，没有 VTI 则用 LVEF（射血分数）结合心率修正，并以 E/A 比值（或 2D PC-MRI 频谱）修正肺循环阻力与团注展宽；<b>L3 实时校准</b>：直接吃进扫描前 15 秒的 Test Bolus 或 Bolus Tracking（团注追踪）实测曲线上升支，反向拟合当前患者真实的 CO 与 PTT——直接绕过「超声结果不同步」的死穴</li>
+              <li><b>黏度数据口径（2026-11-30 定）</b>：各对比剂黏度–浓度–温度表以厂家说明书为准</li>
+              <li><b>首个目标血管床（2026-11-30 定）</b>：CCTA / CTPA（业务最贴），与 v1 首发场景一致</li>
+              <li><b>0D 参数来源（2026-11-30 定）</b>：Bae 模型参数直接沿用文献值</li>
+              <li><b>Test Bolus 数据（2026-11-30 定）</b>：校准模块的验证数据从公开文献曲线起步</li>
+              <li><b>额外项 · 与 cvi42 的接口形态（2026-11-30 定，不计入 5 个开放问题）</b>：做正式的测量对照协议</li>
+              <li><b>复核轮修正（2026-11-30 定，详见「本轮修正与 Enrich」节）</b>：0D 压降补局部损失项 ΔP<sub>minor</sub> = K·ρv²/2 并按流态处理盐水湍流段；注射器限流改分段硬截断（限压前恒流、顶限压恒压截断）；ImagingCondition 标定记录强制带噪声惩罚/CNR 约束并预留 patient_attenuation_factor 接口；契约 A 补参数来源标注（co_source 等），中心血容量切 LBW/BSA</li>
+              <li><b>复核轮 Enrich（2026-11-30 定）</b>：窗宽窗位拆为独立 EvaluationCondition（display 字段）；P1 增跨厂家/跨条件四曲线对比演示为核心产物；贝叶斯三层 CO 落进契约 A 的 co_bayes Schema；对比剂浓度扩全档 300/320/350/370/400（参数以厂家说明书为准）</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>开放问题（仅剩 1 项待定）</h3>
+            <ul class="check-list open-q">
+              <li><b>代理模型路线（待定）</b>：FNO（场到场）与 GNN（几何泛化）二选一——先留待定，P3 立项时以算例库的几何多样性实测决定</li>
+            </ul>
+            <p style="margin-top:10px">其余 5 个开放问题已于 2026-11-30 全部拍板，见左侧「已定」：成像条件标定来源、黏度数据口径、首个目标血管床、0D 参数来源、Test Bolus 数据。与 cvi42 的接口形态同日定为正式测量对照协议，列为额外项，不计入这 5 个问题。</p>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <p>血流动力学沙盒 · 设计方案（2026-11-28 修订：新增两条设计原则——厂家无关多条件逆向、Hagen–Poiseuille → TDC 的 0D 仿真式逆推，并同步演示、架构、路线图与契约；2026-11-30 补记：5 个开放问题全部拍板收口，CO 改为贝叶斯渐进式三层输入，代理模型 FNO/GNN 留待定，cvi42 接口列为额外项；2026-11-30 复核轮：修正与 Enrich 分开入册——压降补局部损失、限流改分段硬截断、成像标定加 CNR 约束与患者衰减接口、契约 A 补来源标注并切 LBW/BSA、窗宽窗位拆为 EvaluationCondition、P1 增跨条件对比演示、三层 CO 落 Schema、对比剂扩至 300/320/350/370/400，演示模拟器已同步硬截断与局部损失）。本页 0D 演示为量级示意模型，所有数值在通过对应阶段验证门前不得用于临床或对外宣称。路线图阶段门为硬门：不过门，不进下一阶段。</p>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+        var $ = function (id) { return document.getElementById(id); };
+
+        /* ---------- 0D bolus model (illustrative, Bae-style lumped) ---------- */
+        function gammaPdf(x, k, theta, logNorm) {
+          if (x <= 0) return 0;
+          return Math.exp((k - 1) * Math.log(x) - x / theta - logNorm);
+        }
+        function gammaLogNorm(k, theta) { return lnGamma(k) + k * Math.log(theta); }
+        function lnGamma(z) {
+          var c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+                   771.32342877765313, -176.61502916214059, 12.507343278686905,
+                   -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+          if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lnGamma(1 - z);
+          z -= 1;
+          var x = c[0], i, t = z + 7.5;
+          for (i = 1; i < 9; i++) x += c[i] / (z + i);
+          return 0.9189385332046727 + (z + 0.5) * Math.log(t) - t + Math.log(x);
+        }
+
+        var BEDS = {
+          coronary: { delay: 2.5, atten: 0.92, spread: 1.30, label: "冠脉 ROI" },
+          aorta:    { delay: 1.2, atten: 0.97, spread: 1.12, label: "主动脉 ROI" },
+          liver:    { delay: 4.5, atten: 0.85, spread: 1.45, label: "肝动脉期 ROI" }
+        };
+
+        // ImagingCondition -> HU per mgI/mL (illustrative calibration values)
+        var IMAGING = {
+          "eid120":        { huPer: 25, label: "EID 120 kVp" },
+          "eid80":         { huPer: 38, label: "EID 80 kVp" },
+          "pcct-cdte70":   { huPer: 32, label: "PCCT CdTe 70 keV" },
+          "pcct-si70":     { huPer: 30, label: "PCCT 深硅 70 keV" },
+          "pcct-cdznte70": { huPer: 31, label: "PCCT CdZnTe 70 keV" },
+          "pcct-cdte40":   { huPer: 52, label: "PCCT CdTe 40 keV" }
+        };
+
+        // Hagen-Poiseuille, two segments in series, each with its own (r, L):
+        // dP = 8 mu L Q / (pi r^4). The catheter is short (32 mm, contract A) and
+        // narrow; the injector extension tubing is long but wide. Lumping the
+        // whole 1.2 m run at catheter radius was the old bug (896 psi).
+        var CATH_LEN_MM = 32;        // catheter length, contract A
+        var EXT_ID_MM = 1.5;         // injector extension tubing inner diameter
+        var EXT_LEN_M = 1.2;         // injector extension tubing length
+        function hpSegment(diamMm, lenM, viscMpaS, rateMlS) {
+          var r = diamMm / 1000 / 2;              // m
+          var mu = viscMpaS / 1000;               // Pa.s
+          var Q = rateMlS * 1e-6;                 // m3/s
+          return (8 * mu * lenM * Q / (Math.PI * Math.pow(r, 4))) / 6895;  // psi
+        }
+        // Minor (local) losses: entrance/exit dynamic-pressure loss
+        // dP_minor = K * rho * v^2 / 2 at the catheter, v = Q / A.
+        // Pinned magnitudes (design doc): 20G (0.75 mm) at 5 mL/s -> v = 11.3 m/s,
+        // dP_minor ~ 19 psi (vs 23.9 psi catheter friction); 22G-class velocity
+        // 21 m/s -> ~66 psi. K_MINOR lumps sudden contraction (extension tube
+        // 1.5 mm -> catheter) plus exit expansion; rho = contrast density.
+        var K_MINOR = 1.86;
+        var RHO_CONTRAST = 1100;   // kg/m3, iodinated contrast approx
+        var P_LIMIT_PSI = 300;     // piston injector pressure limit (e.g. Centargo)
+        function minorLossPsi(diamMm, rateMlS) {
+          var A = Math.PI * Math.pow(diamMm / 1000 / 2, 2);   // m2
+          var v = rateMlS * 1e-6 / A;                          // m/s
+          return K_MINOR * RHO_CONTRAST * v * v / 2 / 6895;    // psi
+        }
+        // Returns catheter friction drop, extension drop, minor loss, system
+        // total and the effective rate. Limiting is a piecewise HARD clamp
+        // (corrected 2026-11-30): a piston injector holds constant flow until
+        // P_limit, then switches to pressure-clamped mode. The old soft
+        // derating from 200 psi (rate / (1 + max(0, dP-200)/350)) is wrong.
+        // Above the limit, invert friction (propto Q) + minor (propto Q^2)
+        // at dP = P_LIMIT to get the truncated rate.
+        function hagenPoiseuille(rateMlS, diamMm, viscMpaS) {
+          var dPcath = hpSegment(diamMm, CATH_LEN_MM / 1000, viscMpaS, rateMlS);
+          var dPext = hpSegment(EXT_ID_MM, EXT_LEN_M, viscMpaS, rateMlS);
+          var dPminor = minorLossPsi(diamMm, rateMlS);
+          var dPtot = dPcath + dPext + dPminor;
+          var effRate = rateMlS;
+          if (dPtot > P_LIMIT_PSI) {
+            var fric = dPcath + dPext;   // at requested rate, scales as Q
+            var x = (-fric + Math.sqrt(fric * fric + 4 * dPminor * P_LIMIT_PSI)) / (2 * dPminor); // Q/Q0
+            effRate = rateMlS * x;
+            dPcath *= x; dPext *= x; dPminor *= x * x; dPtot = P_LIMIT_PSI;
+          }
+          return { dPpsi: dPcath, dPext: dPext, dPminor: dPminor, dPtot: dPtot, effRate: effRate };
+        }
+
+        // Analytic unit test, pinned: default case catheter segment
+        // (20G, r = 0.375 mm, L = 32 mm, mu = 8.0 mPa.s, Q = 5 mL/s)
+        // dP = 8 mu L Q / (pi r^4) = 23.9 psi ~ 24 psi.
+        var HP_TEST_PSI = 23.9;
+        function hpSelfTest() {
+          var got = hpSegment(0.75, CATH_LEN_MM / 1000, 8.0, 5.0);
+          return { got: got, pass: Math.abs(got - HP_TEST_PSI) < 0.5 };
+        }
+
+        function readParams() {
+          return {
+            rate: parseFloat($("in-rate").value),
+            vol: parseFloat($("in-vol").value),
+            conc: parseFloat($("in-conc").value),
+            saline: parseFloat($("in-saline").value),
+            cathDiam: parseFloat($("in-cath").value),
+            visc: parseFloat($("in-visc").value),
+            imaging: $("in-imaging").value,
+            weight: parseFloat($("in-weight").value),
+            co: parseFloat($("in-co").value),
+            lvef: parseFloat($("in-lvef").value),
+            bed: $("in-bed").value
+          };
+        }
+
+        // Returns sampled curves {t, aif(HU at aorta inlet), roi(HU)} and metrics.
+        // Physics: rectangular injection convolved with a cardiopulmonary gamma
+        // dispersion kernel (unit area) -> AIF; ROI = AIF convolved with a second,
+        // wider vascular-bed kernel. Peak therefore emerges from idr/Q and the
+        // injection duration instead of a fitted fudge factor.
+        function simulate(p, coarse) {
+          var Q = p.co * 1000 / 60;                    // mL/s blood flow
+          // Central blood volume scales with lean body weight, NOT total body
+          // weight (corrected 2026-11-30): adipose tissue is poorly perfused,
+          // so cbv = 11.5 * TBW grossly overestimates CBV in obesity and the
+          // inverse solver would systematically overdose. Demo approximation
+          // of LBW from TBW (full LBW/BSA formula lands in P0, contract A).
+          var lbw = p.weight <= 90 ? p.weight : 90 + (p.weight - 90) * 0.35;
+          var cbv = 11.5 * lbw;                        // central blood volume, mL
+          var mtt = cbv / Q;                           // mean transit time, s
+          var hp = hagenPoiseuille(p.rate, p.cathDiam || 0.75, p.visc || 8);
+          var effRate = hp.effRate;
+          var dur = p.vol / effRate;                   // effective injection duration, s
+          var idr = effRate * p.conc;                  // iodine delivery rate, mgI/s
+          var delay = 3.0 + Math.max(0, (5.2 - p.co)) * 1.6 + (p.lvef < 40 ? 1.5 : 0);
+          var k = 3.0 + (p.lvef < 40 ? 0.9 : 0);       // dispersion shape
+          var theta = mtt / k;                         // kernel mean = mtt
+          var norm1 = gammaLogNorm(k, theta);
+          var salineBoost = 1 + Math.min(p.saline, 40) / 40 * 0.10;
+          var HU_PER = (IMAGING[p.imaging] || IMAGING["pcct-cdte70"]).huPer;
+          var bed = BEDS[p.bed];
+          var scale = (idr / Q) * salineBoost * HU_PER;
+
+          var T = 60, dt = coarse ? 1.0 : 0.5, N = Math.round(T / dt) + 1;
+          var t = [], aif = [], roi = [];
+          var steps = Math.max(1, Math.round(dur / dt));
+          for (var i = 0; i < N; i++) {
+            var ti = i * dt;
+            t.push(ti);
+            var conv = 0;
+            for (var s = 0; s <= steps; s++) {
+              conv += gammaPdf(ti - delay - s * dt, k, theta, norm1);
+            }
+            aif.push(scale * conv * dt);
+            roi.push(0);
+          }
+          // second dispersion: vascular bed transfer kernel
+          var k2 = 2.5, mean2 = bed.delay * 1.7 + 1.5, theta2 = mean2 / k2;
+          var norm2 = gammaLogNorm(k2, theta2);
+          for (var a = 0; a < N; a++) {
+            var acc = 0;
+            for (var b = 0; b <= a; b++) {
+              acc += aif[b] * gammaPdf(t[a] - t[b], k2, theta2, norm2);
+            }
+            roi[a] = bed.atten * acc * dt;
+          }
+          var peak = 0, ttp = 0, durAbove = 0;
+          for (var j = 0; j < N; j++) {
+            if (roi[j] > peak) { peak = roi[j]; ttp = t[j]; }
+            if (roi[j] >= 350) durAbove += dt;
+          }
+          return { t: t, aif: aif, roi: roi, peak: peak, ttp: ttp, dur: durAbove,
+                   iodine: p.vol * p.conc / 1000, dPpsi: hp.dPpsi, dPtot: hp.dPtot,
+                   effRate: effRate, injDur: dur, huPer: HU_PER };
+        }
+
+        /* ---------- chart ---------- */
+        var svg = $("tec-chart");
+        var NS = "http://www.w3.org/2000/svg";
+        function el(name, attrs) {
+          var e = document.createElementNS(NS, name);
+          for (var k in attrs) e.setAttribute(k, attrs[k]);
+          return e;
+        }
+        function drawChart(res) {
+          while (svg.firstChild) svg.removeChild(svg.firstChild);
+          var W = 720, H = 340, L = 52, R = 14, Tp = 14, B = 36;
+          var iw = W - L - R, ih = H - Tp - B;
+          var yMax = Math.max(500, Math.ceil((Math.max.apply(null, res.aif) * 1.08) / 100) * 100);
+          function X(t) { return L + t / 60 * iw; }
+          function Y(v) { return Tp + ih - v / yMax * ih; }
+          var grid = getComputedStyle(document.documentElement);
+          var cLine = grid.getPropertyValue("--line").trim() || "#cfdbde";
+          var cMuted = grid.getPropertyValue("--muted").trim() || "#5d7078";
+          // gridlines + axes labels
+          for (var gv = 0; gv <= yMax; gv += 100) {
+            svg.appendChild(el("line", { x1: L, x2: W - R, y1: Y(gv), y2: Y(gv), stroke: cLine, "stroke-width": gv === 0 ? 1.4 : 0.7 }));
+            var tx = el("text", { x: L - 8, y: Y(gv) + 4, "text-anchor": "end", "font-size": 11, fill: cMuted });
+            tx.textContent = gv; svg.appendChild(tx);
+          }
+          for (var gt = 0; gt <= 60; gt += 10) {
+            var tt = el("text", { x: X(gt), y: H - 12, "text-anchor": "middle", "font-size": 11, fill: cMuted });
+            tt.textContent = gt + "s"; svg.appendChild(tt);
+          }
+          var yl = el("text", { x: 14, y: Tp + ih / 2, "text-anchor": "middle", "font-size": 11, fill: cMuted, transform: "rotate(-90 14 " + (Tp + ih / 2) + ")" });
+          yl.textContent = "强化 (HU)"; svg.appendChild(yl);
+          // 350 threshold
+          if (yMax > 350) {
+            var th = el("line", { x1: L, x2: W - R, y1: Y(350), y2: Y(350), stroke: "#b42318", "stroke-width": 1.2, "stroke-dasharray": "6 5" });
+            svg.appendChild(th);
+          }
+          function path(vals, color, width, fill) {
+            var d = "";
+            for (var i = 0; i < vals.length; i++) {
+              d += (i === 0 ? "M" : "L") + X(res.t[i]).toFixed(1) + " " + Y(Math.max(0, vals[i])).toFixed(1) + " ";
+            }
+            if (fill) {
+              var fp = el("path", { d: d + "L" + X(60) + " " + Y(0) + " L" + X(0) + " " + Y(0) + " Z", fill: color, opacity: 0.13, stroke: "none" });
+              svg.appendChild(fp);
+            }
+            svg.appendChild(el("path", { d: d, fill: "none", stroke: color, "stroke-width": width, "stroke-linejoin": "round" }));
+          }
+          path(res.aif, "#8aa5ae", 2, false);
+          path(res.roi, "#0e7c7b", 2.6, true);
+          // peak marker
+          svg.appendChild(el("circle", { cx: X(res.ttp), cy: Y(res.peak), r: 4, fill: "#0e7c7b" }));
+          var pk = el("text", { x: Math.min(X(res.ttp) + 8, W - R - 86), y: Math.max(Y(res.peak) - 8, 14), "font-size": 12, "font-weight": 700, fill: "#0e7c7b" });
+          pk.textContent = Math.round(res.peak) + " HU @ " + res.ttp.toFixed(0) + "s";
+          svg.appendChild(pk);
+        }
+
+        function fmt(n, d) { return n.toFixed(d === undefined ? 0 : d); }
+
+        function refresh() {
+          var p = readParams();
+          $("o-rate").textContent = p.rate.toFixed(2).replace(/\.?0+$/, "") + " mL/s";
+          $("o-vol").textContent = p.vol + " mL";
+          $("o-saline").textContent = p.saline + " mL";
+          $("o-visc").textContent = p.visc.toFixed(1) + " mPa·s";
+          $("o-weight").textContent = p.weight + " kg";
+          $("o-co").textContent = p.co.toFixed(2).replace(/\.?0+$/, "") + " L/min";
+          $("o-lvef").textContent = p.lvef + " %";
+          var res = simulate(p);
+          drawChart(res);
+          $("m-peak").textContent = fmt(res.peak) + " HU";
+          $("m-ttp").textContent = fmt(res.ttp, 1) + " s";
+          $("m-dur").textContent = fmt(res.dur, 1) + " s";
+          $("m-iodine").textContent = fmt(res.iodine, 1) + " gI";
+          $("m-press").textContent = fmt(res.dPpsi) + " psi";
+          $("m-injdur").textContent = fmt(res.injDur, 1) + " s";
+          $("m-huper").textContent = res.huPer + " HU/(mgI/mL)";
+          $("m-effrate").textContent = res.effRate.toFixed(2).replace(/\.?0+$/, "") + " mL/s";
+          $("m-peak-wrap").className = "metric " + (res.peak >= 350 && res.peak <= 450 ? "ok" : (res.peak >= 300 ? "warn" : ""));
+          $("m-dur-wrap").className = "metric " + (res.dur >= 6 ? "ok" : (res.dur >= 3 ? "warn" : ""));
+          $("m-press-wrap").className = "metric " + (res.dPtot <= 300 ? "ok" : "warn");
+          return res;
+        }
+
+        ["in-rate", "in-vol", "in-conc", "in-saline", "in-cath", "in-visc", "in-imaging", "in-weight", "in-co", "in-lvef", "in-bed"]
+          .forEach(function (id) { $(id).addEventListener("input", refresh); $(id).addEventListener("change", refresh); });
+        refresh();
+
+        // surface the pinned analytic unit test next to the model note
+        (function () {
+          var t = hpSelfTest();
+          var elx = $("hp-test");
+          if (elx) elx.textContent = " 解析单测（页面内置）：默认算例导管段 ΔP 计算值 " + t.got.toFixed(1) +
+            " psi vs 解析钉值 " + HP_TEST_PSI + " psi —— " + (t.pass ? "通过" : "未通过");
+          if (window.console) console.assert(t.pass, "Hagen-Poiseuille analytic test failed: got " + t.got + " psi, expected ~" + HP_TEST_PSI + " psi");
+        })();
+
+        /* ---------- inverse search (grid, 0D) ---------- */
+        $("btn-inverse").addEventListener("click", function () {
+          var base = readParams();
+          var feasibleList = [], nearest = null;
+          for (var rate = 3.5; rate <= 6.01; rate += 0.5) {
+            for (var vol = 35; vol <= 90; vol += 5) {
+              [0, 20, 30, 40].forEach(function (sal) {
+                var p = Object.assign({}, base, { rate: rate, vol: vol, saline: sal });
+                var r = simulate(p, true);
+                if (r.peak >= 350 && r.peak <= 400 && r.dur >= 6 && r.dPtot <= 300) feasibleList.push({ p: p, r: r });
+                var score = Math.abs(r.peak - 375) + Math.max(0, 6 - r.dur) * 30;
+                if (!nearest || score < nearest.score) nearest = { p: p, r: r, score: score };
+              });
+            }
+          }
+          // verify coarse-feasible candidates at fine resolution, cheapest iodine first,
+          // so the reported protocol and the displayed curve never disagree
+          feasibleList.sort(function (a, b) { return a.r.iodine - b.r.iodine; });
+          var best = null;
+          for (var ci = 0; ci < feasibleList.length && !best; ci++) {
+            var fr = simulate(feasibleList[ci].p);
+            if (fr.peak >= 350 && fr.peak <= 400 && fr.dur >= 6 && fr.dPtot <= 300) {
+              best = { p: feasibleList[ci].p, r: fr };
+            }
+          }
+          var box = $("inverse-result"), proto = $("inverse-proto"), note = $("inverse-note");
+          box.classList.add("show");
+          var pick = best || { p: nearest.p, r: simulate(nearest.p) };
+          proto.textContent =
+            "推荐协议（" + (best ? "满足全部约束 · 碘量最小" : "无完全可行解 · 最近可行近似") + "）\n" +
+            "  成像条件：" + (IMAGING[base.imaging] ? IMAGING[base.imaging].label : base.imaging) + " · 通路内径 " + base.cathDiam + " mm · 黏度 " + base.visc + " mPa·s\n" +
+            "  对比剂：" + pick.p.rate.toFixed(2).replace(/\.?0+$/, "") + " mL/s × " + pick.p.vol + " mL @ " + pick.p.conc + " mgI/mL\n" +
+            "  盐水冲刷：" + pick.p.rate.toFixed(2).replace(/\.?0+$/, "") + " mL/s × " + pick.p.saline + " mL\n" +
+            "  预测：峰值 " + fmt(pick.r.peak) + " HU · 达峰 " + fmt(pick.r.ttp, 1) + " s · ≥350 HU 平台 " + fmt(pick.r.dur, 1) + " s · 总碘量 " + fmt(pick.r.iodine, 1) + " gI · 导管压降 " + fmt(pick.r.dPpsi) + " psi · 系统总压 " + fmt(pick.r.dPtot) + " psi";
+          note.textContent = best
+            ? "已同步到上方曲线参数，可继续手动微调对比。正式 P3 版本将以贝叶斯优化替代网格搜索，并给出置信区间与 3D 复核结果。"
+            : "当前患者参数下网格内无完全达标解——正式系统同样必须如实报告不可行，而不是硬凑一份协议。可尝试提高碘浓度或放宽平台时长后重试。";
+          // apply to controls
+          $("in-rate").value = pick.p.rate; $("in-vol").value = pick.p.vol; $("in-saline").value = pick.p.saline;
+          refresh();
+        });
+
+        /* ---------- phase tabs ---------- */
+        var tabs = Array.prototype.slice.call(document.querySelectorAll(".phase-tab"));
+        tabs.forEach(function (tab) {
+          tab.addEventListener("click", function () {
+            tabs.forEach(function (t) {
+              var on = t === tab;
+              t.setAttribute("aria-selected", on ? "true" : "false");
+              document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+            });
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

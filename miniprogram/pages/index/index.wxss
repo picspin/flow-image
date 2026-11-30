@@ -1,0 +1,5 @@
+.page { padding: 40rpx; }
+.flag { margin-bottom: 30rpx; color: #087c73; font-size: 24rpx; }
+.title { color: #123f3b; font-size: 54rpx; font-weight: 700; }
+.copy { margin-top: 18rpx; color: #62716e; line-height: 1.6; }
+.result { display: flex; flex-direction: column; gap: 12rpx; margin-top: 40rpx; padding: 26rpx; background: #f8fbfa; color: #123f3b; }

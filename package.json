@@ -8,7 +8,9 @@
     "test": "node --test test/*.test.js",
     "test:property": "node --test test/property.test.js",
     "test:differential": "node --test test/differential.test.js",
-    "verify": "npm run test && npm run test:property && npm run test:differential && npm run smoke",
+    "test:i18n": "node --test test/i18n.test.js",
+    "test:headless": "node --test test/headless.test.js",
+    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:headless && npm run smoke",
     "smoke": "node scripts/smoke.mjs",
     "serve": "node scripts/serve.mjs"
   },

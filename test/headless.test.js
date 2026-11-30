@@ -1,0 +1,147 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createReadStream, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+
+const ROOT = join(import.meta.dirname, "..");
+const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+
+function startStaticServer() {
+  const server = createServer((req, res) => {
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    const requestPath = pathname === "/" ? "/web/index.html" : (pathname.startsWith("/shared/") ? pathname : `/web${pathname}`);
+    const filePath = normalize(join(ROOT, requestPath));
+    if (!filePath.startsWith(ROOT) || !existsSync(filePath)) { res.writeHead(404).end("Not found"); return; }
+    res.writeHead(200, { "Content-Type": TYPES[extname(filePath)] || "application/octet-stream", "Cache-Control": "no-store" });
+    createReadStream(filePath).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
+}
+
+async function waitForDebugger(port, deadlineMs = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < deadlineMs) {
+    try { const res = await fetch(`http://127.0.0.1:${port}/json/version`); if (res.ok) return; } catch { /* not ready */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error("Chrome DevTools endpoint did not become ready");
+}
+
+/** Minimal CDP client over a single page target WebSocket. */
+function connectCdp(wsUrl) {
+  const socket = new WebSocket(wsUrl);
+  const pending = new Map();
+  const events = new Map();
+  let nextId = 1;
+  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  socket.onmessage = (message) => {
+    const data = JSON.parse(message.data);
+    if (data.id && pending.has(data.id)) {
+      const { resolve, reject } = pending.get(data.id); pending.delete(data.id);
+      data.error ? reject(new Error(data.error.message)) : resolve(data.result);
+    } else if (data.method && events.has(data.method)) {
+      events.get(data.method)(); events.delete(data.method);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = nextId++; pending.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const once = (method) => new Promise((resolve) => events.set(method, resolve));
+  const evaluate = async (expression) => {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+    return result.result.value;
+  };
+  return { ready, send, once, evaluate, close: () => socket.close() };
+}
+
+test("headless render: locale toggle switches the UI to English and back", { timeout: 90000 }, async (t) => {
+  if (!existsSync(CHROME)) { t.skip("Google Chrome not installed; skipping headless render check"); return; }
+
+  const { server, port: appPort } = await startStaticServer();
+  const profile = mkdtempSync(join(tmpdir(), "flowline-chrome-"));
+  const debugPort = 9333 + Math.floor(Math.random() * 400);
+  const chrome = spawn(CHROME, [
+    "--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
+    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars"
+  ], { stdio: "ignore" });
+
+  let cdp;
+  try {
+    await waitForDebugger(debugPort);
+    const appUrl = `http://127.0.0.1:${appPort}/`;
+    const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" })).json();
+    cdp = connectCdp(target.webSocketDebuggerUrl);
+    await cdp.ready;
+    await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
+    const loaded = cdp.once("Page.loadEventFired");
+    await cdp.send("Page.navigate", { url: appUrl });
+    await loaded;
+
+    // Wait for the module to finish wiring the UI.
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i += 1) {
+      ready = await cdp.evaluate("Boolean(globalThis.__flowline)");
+      if (!ready) await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(ready, "app module did not initialize");
+
+    // Default language is Chinese, with the research-only label present.
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getLocale()"), "zh");
+    assert.equal(await cdp.evaluate("document.documentElement.lang"), "zh-CN");
+    const zhHeading = await cdp.evaluate("document.getElementById('curve-heading').textContent");
+    const zhStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
+    assert.match(zhHeading, /强化/, `expected Chinese heading, saw: ${zhHeading}`);
+    assert.match(zhStatus, /研究原型/);
+    assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "true");
+
+    // Snapshot selection + numbers before switching, to prove i18n changes text only.
+    const zhAgent = await cdp.evaluate("document.getElementById('agent').value");
+    const zhPeak = await cdp.evaluate("document.querySelector('.metric strong').textContent");
+    assert.equal(zhAgent, "ultravist_370", "default agent must remain Ultravist 370");
+
+    // Switch to English through the real toggle button.
+    await cdp.evaluate("document.getElementById('locale-en').click()");
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getLocale()"), "en");
+    assert.equal(await cdp.evaluate("document.documentElement.lang"), "en");
+    const enHeading = await cdp.evaluate("document.getElementById('curve-heading').textContent");
+    const enStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
+    assert.equal(enHeading, "Enhancement over time");
+    assert.match(enStatus, /not for clinical use/i);
+    assert.equal(await cdp.evaluate("document.getElementById('locale-en').getAttribute('aria-pressed')"), "true");
+    assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "false");
+    // Chart and metrics re-render in English without changing selection or numbers.
+    assert.equal(await cdp.evaluate("document.getElementById('roi-label').textContent"), "CCTA");
+    assert.equal(await cdp.evaluate("document.getElementById('agent').value"), zhAgent, "locale switch changed the selected agent");
+    const enPeak = await cdp.evaluate("document.querySelector('.metric strong').textContent");
+    assert.match(enPeak, /^[\d.]+ HU$/);
+    assert.equal(enPeak.replace(" HU", ""), zhPeak.replace(" HU", ""), "locale switch changed the peak value");
+
+    // Persisted to localStorage.
+    assert.equal(await cdp.evaluate("localStorage.getItem('flowline.locale')"), "en");
+
+    // Switch back to Chinese.
+    await cdp.evaluate("document.getElementById('locale-zh').click()");
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getLocale()"), "zh");
+    assert.equal(await cdp.evaluate("document.getElementById('curve-heading').textContent"), zhHeading);
+    assert.equal(await cdp.evaluate("document.querySelector('.status span:last-child').textContent"), zhStatus);
+    assert.equal(await cdp.evaluate("localStorage.getItem('flowline.locale')"), "zh");
+
+    // No user-visible element is left untranslated after the round trip.
+    const emptyI18n = await cdp.evaluate("[...document.querySelectorAll('[data-i18n]')].filter((n) => !n.textContent.trim()).map((n) => n.dataset.i18n)");
+    assert.deepEqual(emptyI18n, [], `untranslated nodes: ${emptyI18n.join(", ")}`);
+  } finally {
+    cdp?.close();
+    chrome.kill("SIGKILL");
+    server.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
+});

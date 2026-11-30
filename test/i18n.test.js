@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+// verify-loop sentinel — this suite was written before shared/i18n.mjs existed
+// and initially failed on a missing module. It now pins the bilingual contract.
+import { DEFAULT_LOCALE, DICTIONARY, LOCALES, listKeys, t } from "../shared/i18n.mjs";
+
+test("default locale is Chinese and both locales are registered", () => {
+  assert.equal(DEFAULT_LOCALE, "zh");
+  assert.deepEqual([...LOCALES].sort(), ["en", "zh"]);
+});
+
+test("missing-key gate: every locale defines every key as a non-empty string", () => {
+  const allKeys = listKeys();
+  assert.ok(allKeys.length > 40, `expected a substantial dictionary, saw ${allKeys.length} keys`);
+  const report = [];
+  for (const locale of LOCALES) {
+    for (const key of allKeys) {
+      const value = DICTIONARY[locale][key];
+      if (typeof value !== "string") report.push(`${locale}.${key}: not a string`);
+      else if (value.length === 0) report.push(`${locale}.${key}: empty`);
+    }
+  }
+  assert.deepEqual(report, [], `missing or empty keys:\n${report.join("\n")}`);
+});
+
+test("missing-key gate: no locale defines a key the others lack", () => {
+  const sets = LOCALES.map((locale) => new Set(Object.keys(DICTIONARY[locale])));
+  const union = new Set(sets.flatMap((set) => [...set]));
+  for (const locale of LOCALES) {
+    const missing = [...union].filter((key) => !DICTIONARY[locale][key]);
+    assert.deepEqual(missing, [], `${locale} is missing: ${missing.join(", ")}`);
+  }
+  const counts = sets.map((set) => set.size);
+  assert.equal(new Set(counts).size, 1, `locale key counts differ: ${counts.join(" vs ")}`);
+});
+
+test("zh and en differ for representative chrome strings", () => {
+  for (const key of ["controls.heading", "hero.lede", "method.limitBody", "footer.text"]) {
+    assert.notEqual(DICTIONARY.zh[key], DICTIONARY.en[key], `${key} is identical across locales`);
+  }
+});
+
+test("t interpolates parameters, keeps unknown placeholders, and rejects bad input", () => {
+  assert.equal(t("en", "chart.tickSeconds", { value: 10 }), "10s");
+  assert.equal(t("zh", "phase.saline", { duration: 6 }), "盐水 · 6 s");
+  assert.equal(t("en", "chart.targetLabel", { value: 350 }), "350 HU target");
+  assert.throws(() => t("en", "does.not.exist"), /Missing i18n key/);
+  assert.throws(() => t("fr", "controls.heading"), /Unknown locale/);
+});
+
+test("research-only and calibration guard strings survive in both locales", () => {
+  assert.match(DICTIONARY.zh["app.status"], /研究原型/);
+  assert.match(DICTIONARY.en["app.status"], /not for clinical use/i);
+  assert.match(DICTIONARY.zh["calibration.note"], /示意占位/);
+  assert.match(DICTIONARY.en["calibration.note"], /illustrative placeholders/);
+});

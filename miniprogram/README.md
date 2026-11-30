@@ -2,7 +2,7 @@
 
 This directory intentionally contains **only a scaffold**: no account configuration, AppID, authentication, data collection, networking, or clinical workflow integration.
 
-The calculation engine is imported from `../shared/zero-d.mjs`, the same platform-neutral module used by the web version. A production Mini Program build should copy/bundle that module through the chosen toolchain without changing its physics or data contract.
+The calculation engine is imported from `../shared/zero-d.mjs` and the bilingual strings from `../shared/i18n.mjs` — the same platform-neutral modules used by the web version. A production Mini Program build should copy/bundle those modules through the chosen toolchain without changing their physics, data contract, or dictionary. The `mp.*` keys already live in the shared dictionary, so the Mini Program inherits the same Chinese/English strings instead of maintaining a fork.
 
 ## Included scope
 

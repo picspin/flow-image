@@ -4,93 +4,99 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Research-only four-compartment 0D contrast hemodynamics sandbox">
-  <title>Flowline · 0D Sandbox</title>
+  <title data-i18n="app.title">Flowline · 0D Sandbox</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <header class="masthead">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">∿</span><span>Flowline</span><small>0D hemodynamics sandbox</small></div>
-    <div class="status"><span class="pulse"></span>Research prototype · not for clinical use</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">∿</span><span data-i18n="app.brandName"></span><small data-i18n="app.brandSub"></small></div>
+    <div class="masthead-right">
+      <div class="locale-toggle" role="group" data-i18n-attr="aria-label:locale.group">
+        <button type="button" id="locale-zh" data-locale="zh" data-i18n="locale.zhLabel" data-i18n-attr="aria-label:locale.zhAria"></button>
+        <button type="button" id="locale-en" data-locale="en" data-i18n="locale.enLabel" data-i18n-attr="aria-label:locale.enAria"></button>
+      </div>
+      <div class="status"><span class="pulse"></span><span data-i18n="app.status"></span></div>
+    </div>
   </header>
 
   <main>
     <section class="intro" aria-labelledby="title">
       <div>
-        <p class="kicker">Peripheral injection → aortic / pulmonary enhancement</p>
-        <h1 id="title">Four chambers. One bolus.<br>Every constraint visible.</h1>
-        <p class="lede">A research-only 0D simulator for CCTA and CTPA. Contrast properties vary by cataloged agent and temperature; pressure is computed separately for the catheter and extension tube, then hard-clamped at 300 psi.</p>
+        <p class="kicker" data-i18n="hero.kicker"></p>
+        <h1 id="title"><span data-i18n="hero.titleLine1"></span><br><span data-i18n="hero.titleLine2"></span></h1>
+        <p class="lede" data-i18n="hero.lede"></p>
       </div>
       <aside class="scope-note">
-        <strong>Model boundary</strong>
-        <span>Right heart · pulmonary circulation · left heart · aortic root</span>
-        <span>Not a patient-specific prediction or clinical protocol generator.</span>
+        <strong data-i18n="hero.scopeTitle"></strong>
+        <span data-i18n="hero.scopeCompartments"></span>
+        <span data-i18n="hero.scopeDisclaimer"></span>
       </aside>
     </section>
 
-    <section class="workbench" aria-label="Simulation workbench">
+    <section class="workbench" data-i18n-attr="aria-label:workbench.aria">
       <form class="controls" id="controls">
-        <div class="control-header"><h2>Protocol inputs</h2><button type="button" id="reset">Reset</button></div>
+        <div class="control-header"><h2 data-i18n="controls.heading"></h2><button type="button" id="reset" data-i18n="controls.reset"></button></div>
         <fieldset>
-          <legend>Study</legend>
-          <label>Scenario <select id="scenario"><option value="ccta">CCTA · aortic root</option><option value="ctpa">CTPA · pulmonary artery</option></select></label>
-          <label>Imaging condition <select id="imaging"></select></label>
+          <legend data-i18n="controls.study"></legend>
+          <label><span data-i18n="controls.scenario"></span><select id="scenario"><option value="ccta" data-i18n="controls.scenarioCcta"></option><option value="ctpa" data-i18n="controls.scenarioCtpa"></option></select></label>
+          <label><span data-i18n="controls.imaging"></span><select id="imaging"></select></label>
           <p class="field-note" id="calibration-note"></p>
         </fieldset>
         <fieldset>
-          <legend>Contrast & injection</legend>
-          <label>Agent (EU-primary catalog) <select id="agent"></select></label>
+          <legend data-i18n="controls.contrastInjection"></legend>
+          <label><span data-i18n="controls.agent"></span><select id="agent"></select></label>
           <div class="twocol">
-            <label>Temperature <output id="temperature-out"></output><input id="temperature" type="range" min="20" max="37" value="37" step="1"><span>20–37 °C</span></label>
-            <label>Catheter <select id="catheter"><option value="18G">18G · 0.95 mm</option><option value="20G" selected>20G · 0.75 mm</option><option value="22G">22G · 0.55 mm</option><option value="24G">24G · 0.40 mm</option></select></label>
+            <label><span data-i18n="controls.temperature"></span><output id="temperature-out"></output><input id="temperature" type="range" min="20" max="37" value="37" step="1"><span data-i18n="controls.temperatureRange"></span></label>
+            <label><span data-i18n="controls.catheter"></span><select id="catheter"><option value="18G" data-i18n="controls.catheter18G"></option><option value="20G" selected data-i18n="controls.catheter20G"></option><option value="22G" data-i18n="controls.catheter22G"></option><option value="24G" data-i18n="controls.catheter24G"></option></select></label>
           </div>
           <div class="twocol compact">
-            <label>Rate <output id="rate-out"></output><input id="rate" type="range" min="2" max="10" value="5" step="0.1"><span>mL/s</span></label>
-            <label>Contrast <output id="contrast-volume-out"></output><input id="contrast-volume" type="range" min="20" max="90" value="60" step="5"><span>mL</span></label>
+            <label><span data-i18n="controls.rate"></span><output id="rate-out"></output><input id="rate" type="range" min="2" max="10" value="5" step="0.1"><span data-i18n="controls.rateUnit"></span></label>
+            <label><span data-i18n="controls.contrast"></span><output id="contrast-volume-out"></output><input id="contrast-volume" type="range" min="20" max="90" value="60" step="5"><span data-i18n="controls.volumeUnit"></span></label>
           </div>
-          <label class="range-row">Saline flush <output id="saline-volume-out"></output><input id="saline-volume" type="range" min="0" max="60" value="30" step="5"><span>mL</span></label>
+          <label class="range-row"><span data-i18n="controls.saline"></span><output id="saline-volume-out"></output><input id="saline-volume" type="range" min="0" max="60" value="30" step="5"><span data-i18n="controls.volumeUnit"></span></label>
           <div class="property-strip" id="property-strip"></div>
         </fieldset>
         <fieldset>
-          <legend>Patient state</legend>
+          <legend data-i18n="controls.patientState"></legend>
           <div class="twocol compact">
-            <label>Sex <select id="sex"><option value="male">Male</option><option value="female">Female</option></select></label>
-            <label>CO source <select id="co-source"><option value="estimated_from_demographics">Estimated from demographics</option><option value="measured">Measured</option><option value="test_bolus_calibrated">Test bolus calibrated</option></select></label>
+            <label><span data-i18n="controls.sex"></span><select id="sex"><option value="male" data-i18n="controls.sexMale"></option><option value="female" data-i18n="controls.sexFemale"></option></select></label>
+            <label><span data-i18n="controls.coSource"></span><select id="co-source"><option value="estimated_from_demographics" data-i18n="controls.coSourceEstimated"></option><option value="measured" data-i18n="controls.coSourceMeasured"></option><option value="test_bolus_calibrated" data-i18n="controls.coSourceTestBolus"></option></select></label>
           </div>
           <div class="twocol compact">
-            <label>Height <output id="height-out"></output><input id="height" type="range" min="145" max="205" value="175" step="1"><span>cm</span></label>
-            <label>Weight <output id="weight-out"></output><input id="weight" type="range" min="40" max="140" value="70" step="1"><span>kg</span></label>
+            <label><span data-i18n="controls.height"></span><output id="height-out"></output><input id="height" type="range" min="145" max="205" value="175" step="1"><span data-i18n="controls.heightUnit"></span></label>
+            <label><span data-i18n="controls.weight"></span><output id="weight-out"></output><input id="weight" type="range" min="40" max="140" value="70" step="1"><span data-i18n="controls.weightUnit"></span></label>
           </div>
           <div class="twocol compact">
-            <label>Age <output id="age-out"></output><input id="age" type="range" min="18" max="90" value="60" step="1"><span>years</span></label>
-            <label>CO <output id="co-out"></output><input id="co" type="range" min="2.5" max="8.5" value="5" step="0.1"><span>L/min</span></label>
+            <label><span data-i18n="controls.age"></span><output id="age-out"></output><input id="age" type="range" min="18" max="90" value="60" step="1"><span data-i18n="controls.ageUnit"></span></label>
+            <label><span data-i18n="controls.co"></span><output id="co-out"></output><input id="co" type="range" min="2.5" max="8.5" value="5" step="0.1"><span data-i18n="controls.coUnit"></span></label>
           </div>
-          <label>CBV basis <select id="cbv-basis"><option value="LBW">Lean body weight (LBW)</option><option value="BSA">Body surface area (BSA)</option></select></label>
+          <label><span data-i18n="controls.cbvBasis"></span><select id="cbv-basis"><option value="LBW" data-i18n="controls.cbvLbw"></option><option value="BSA" data-i18n="controls.cbvBsa"></option></select></label>
         </fieldset>
-        <button class="inverse-button" type="button" id="optimize">Find lowest-iodine candidate</button>
+        <button class="inverse-button" type="button" id="optimize" data-i18n="controls.optimize"></button>
       </form>
 
       <div class="outputs">
         <section class="curve-panel" aria-labelledby="curve-heading">
-          <div class="panel-title"><div><p class="kicker">Output trace</p><h2 id="curve-heading">Enhancement over time</h2></div><div class="legend"><span class="aif-key"></span>Aortic input <span class="roi-key"></span><span id="roi-label">ROI enhancement</span></div></div>
-          <svg id="chart" viewBox="0 0 920 390" role="img" aria-label="Aortic and target ROI enhancement curves"></svg>
-          <div class="timeline"><span id="phase-contrast"></span><span id="phase-saline"></span><span>Blood / recirculation</span></div>
+          <div class="panel-title"><div><p class="kicker" data-i18n="outputs.kicker"></p><h2 id="curve-heading" data-i18n="outputs.heading"></h2></div><div class="legend"><span class="aif-key"></span><span data-i18n="outputs.legendAif"></span><span class="roi-key"></span><span id="roi-label"></span></div></div>
+          <svg id="chart" viewBox="0 0 920 390" role="img" data-i18n-attr="aria-label:outputs.chartAria"></svg>
+          <div class="timeline"><span id="phase-contrast"></span><span id="phase-saline"></span><span data-i18n="outputs.phaseBlood"></span></div>
         </section>
         <section class="metrics" id="metrics" aria-live="polite"></section>
         <section class="safety-row">
-          <div class="physiology-card"><h3>Variable-property state</h3><div id="property-state"></div><p>Contrast is routed as a temperature-dependent viscosity and density state. It is not a passive scalar.</p></div>
-          <div class="contract-card"><h3>Contract A snapshot</h3><pre id="contract"></pre></div>
+          <div class="physiology-card"><h3 data-i18n="property.heading"></h3><div id="property-state"></div><p data-i18n="property.explainer"></p></div>
+          <div class="contract-card"><h3 data-i18n="contract.heading"></h3><pre id="contract"></pre></div>
         </section>
-        <section class="candidate" id="candidate" hidden><div><p class="kicker">Inverse preview</p><h2>Lowest-objective candidate</h2><p id="candidate-copy"></p></div><button type="button" id="apply-candidate">Use this candidate</button></section>
+        <section class="candidate" id="candidate" hidden><div><p class="kicker" data-i18n="candidate.kicker"></p><h2 data-i18n="candidate.heading"></h2><p id="candidate-copy"></p></div><button type="button" id="apply-candidate" data-i18n="candidate.apply"></button></section>
       </div>
     </section>
 
     <section class="method-grid">
-      <article><h2>Pressure gate</h2><p>Friction uses Hagen–Poiseuille in the laminar branch. Local loss uses <i>Kρv²/2</i>. Catheter and 1.2 m extension tube are computed as separate segments. Saline switches to a Blasius branch at high Reynolds number.</p></article>
-      <article><h2>Hard limit</h2><p>Below 300 psi the injector holds the requested rate. Above the limit, the engine solves the pressure-clamped rate—there is no pre-limit soft derating.</p></article>
-      <article><h2>Calibration guard</h2><p>HU is conditional on the declared imaging condition. Each condition carries a noise penalty and CNR soft constraint. Window width and level are held separately in the display condition.</p></article>
+      <article><h2 data-i18n="method.pressureTitle"></h2><p><span data-i18n="method.pressureBodyBefore"></span><i data-i18n="method.pressureTerm"></i><span data-i18n="method.pressureBodyAfter"></span></p></article>
+      <article><h2 data-i18n="method.limitTitle"></h2><p data-i18n="method.limitBody"></p></article>
+      <article><h2 data-i18n="method.calibrationTitle"></h2><p data-i18n="method.calibrationBody"></p></article>
     </section>
   </main>
-  <footer>Flowline P0 · catalog-backed properties only · unverified catalog cells remain empty · no clinical use</footer>
+  <footer><span data-i18n="footer.text"></span></footer>
   <script type="module" src="./app.mjs"></script>
 </body>
 </html>

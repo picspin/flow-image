@@ -27,14 +27,16 @@ There are no third-party runtime dependencies.
 - Contract-style `co_source` labels: `measured`, `estimated_from_demographics`, `test_bolus_calibrated`.
 - `ImagingCondition` carries HU calibration, noise penalty, CNR reference, and patient attenuation interface; display WW/WL is separate under `EvaluationCondition`.
 - The contrast agent catalog has EU-primary values and preserves unverified cells as `null`. The Web selector omits any agent whose density cannot be calculated without inventing a value.
-- `miniprogram/` is a deliberately non-blocking scaffold that imports `shared/zero-d.mjs`, the same engine used by the Web app. It has no AppID, account, networking, or data persistence.
+- Bilingual UI (Chinese default, English toggle) driven entirely by `shared/i18n.mjs`; the choice persists in `localStorage`. Both locales define an identical key set, enforced by a missing-key test.
+- `miniprogram/` is a deliberately non-blocking scaffold that imports `shared/zero-d.mjs` and `shared/i18n.mjs`, the same engine and dictionary used by the Web app. It has no AppID, account, networking, or data persistence.
 
 ## Architecture
 
 - `shared/zero-d.mjs` — platform-neutral physics and data contracts.
+- `shared/i18n.mjs` — shared zh/en dictionary and translator.
 - `web/` — local interactive Web UI.
 - `miniprogram/` — WeChat Mini Program shell/adaptor only.
-- `test/` — anchor, property, and differential tests.
+- `test/` — anchor, property, differential, i18n, and headless render tests.
 - `docs/verification.md` — verify-loop, gate isolation, and diff-triggered checklist.
 
 ## Calibration and physics limitations

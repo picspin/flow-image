@@ -44,6 +44,15 @@ The checks are deliberately separated so a UI failure cannot disguise a physics 
 
 The check skips cleanly (rather than failing) on a machine without Google Chrome, so the rest of the suite stays runnable in a headless-only environment.
 
+### Teardown (ENOTEMPTY fix)
+
+`child.kill()` only delivers a signal; Chrome keeps flushing its temporary profile (and its helper processes) for a moment afterwards. Removing the profile directory immediately produced a deterministic `ENOTEMPTY` from `rmSync`. Teardown now:
+
+1. `SIGKILL`s Chrome and **awaits its `exit` event** (bounded timeout) before touching the profile.
+2. Removes the profile with a **bounded retry loop** that tolerates `ENOTEMPTY`/`EBUSY`/`ENOENT` instead of failing the test on cleanup alone.
+
+Verification: the headless gate passes 5/5 consecutive runs with **zero** leftover `/tmp/flowline-chrome-*` directories, and `npm run verify` passes twice in a row (see the i18n record).
+
 ## Pinned numerical anchors
 
 - 20G catheter-only Hagen–Poiseuille case: 0.75 mm ID, 32 mm, 8.0 mPa·s, 5 mL/s → **23.9 psi ±2%**.

@@ -6,6 +6,34 @@ import { extname, join, normalize } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Resolve once the child process has actually exited, or after timeoutMs. */
+function waitForExit(child, timeoutMs = 10000) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(done, timeoutMs);
+    child.once("exit", done);
+  });
+}
+
+/**
+ * Stop Chrome and wait for it to fully exit before its profile is removed.
+ * `kill()` only signals; Chrome keeps flushing the profile (and its helper
+ * processes) for a moment afterwards, which is what made a bare `rmSync`
+ * intermittently fail with ENOTEMPTY. Retry the removal to tolerate any
+ * remaining write activity, and never fail the test on cleanup alone.
+ */
+async function removeProfileDir(dir) {
+  if (!dir) return;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try { rmSync(dir, { recursive: true, force: true }); return; }
+    catch (error) { if (error.code !== "ENOTEMPTY" && error.code !== "EBUSY" && error.code !== "ENOENT") throw error; }
+    await sleep(100 * (attempt + 1));
+  }
+}
+
 const ROOT = join(import.meta.dirname, "..");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
@@ -141,7 +169,8 @@ test("headless render: locale toggle switches the UI to English and back", { tim
   } finally {
     cdp?.close();
     chrome.kill("SIGKILL");
+    await waitForExit(chrome);
     server.close();
-    rmSync(profile, { recursive: true, force: true });
+    await removeProfileDir(profile);
   }
 });

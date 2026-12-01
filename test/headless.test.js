@@ -141,6 +141,12 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(zhStage, /仅 0D/, `expected Chinese 0D stage, saw: ${zhStage}`);
     assert.match(await cdp.evaluate("document.getElementById('p1-heading').textContent"), /四种成像条件/);
 
+    // P2 panel renders: regression table rows, mesh-quality figures, nozzle anchor.
+    const p2Rows = await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length");
+    assert.ok(p2Rows >= 10, `P2 regression table must show >= 10 cases, saw ${p2Rows}`);
+    assert.match(await cdp.evaluate("document.getElementById('p2-heading').textContent"), /脏 STL/);
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-nozzle .p2-figure').length")) >= 3, "P2 nozzle anchor must render");
+
     // Switch to English through the real toggle button.
     await cdp.evaluate("document.getElementById('locale-en').click()");
     await new Promise((r) => setTimeout(r, 120));
@@ -165,6 +171,10 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(enStage, /0D only/, `expected English 0D stage, saw: ${enStage}`);
     assert.equal(await cdp.evaluate("document.querySelector('#p1-geometry option').textContent"), "0D only (aortic-root inlet)");
     assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-table-body tr').length"), 4, "P1 table must survive the locale switch");
+
+    // P2 panel also re-renders in English.
+    assert.match(await cdp.evaluate("document.getElementById('p2-heading').textContent"), /dirty STL/i);
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length")) >= 10, "P2 table must survive the locale switch");
 
     // Persisted to localStorage.
     assert.equal(await cdp.evaluate("localStorage.getItem('flowline.locale')"), "en");

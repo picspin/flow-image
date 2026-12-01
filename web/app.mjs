@@ -5,6 +5,7 @@ import {
 import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
+import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -173,6 +174,7 @@ function refresh() {
   // update after CO fallback changes its UI slider
   const result = simulate(readInput()); drawChart(result); renderMetrics(result);
   renderCrossVendorDemo();
+  renderP2Panel();
 }
 
 const DEMO_COLORS = { eid_120: "#8d9c99", eid_80: "#c2643b", pcct_cdte_70: "#087c73", pcct_deep_silicon_70: "#5a54a8" };
@@ -224,6 +226,51 @@ function renderCrossVendorDemo() {
     <td>${formatted(row.cnrProxyAtPeak)}</td>
     <td>${formatted(row.noisePenalty, 2)}</td>
   </tr>`).join("");
+}
+
+function figure(label, value) { return `<div class="p2-figure"><span>${label}</span><strong>${value}</strong></div>`; }
+
+// P2 deterministic spine: STL cleaning receipt, variable-property transport,
+// stratification, pulsatile differential, and the FDA-nozzle anchor.
+function renderP2Panel() {
+  let report;
+  try { report = buildP2Report(); } catch { return; }
+  const m = report.metadata;
+
+  $("p2-cleaning").innerHTML = [
+    figure(t("p2.successRate"), `${(report.regression.successRate * 100).toFixed(0)}%`),
+    figure(t("p2.caseCount"), `${report.regression.successes}/${report.regression.caseCount}`),
+    figure(t("p2.negativeVolume"), String(report.cleaning.receipt.negativeVolumeCount)),
+    figure("tri", String(report.cleaning.receipt.triangleCount))
+  ].join("");
+  $("p2-regression-body").innerHTML = report.regression.cases.map((c) => `<tr>
+    <td>${c.id}</td><td>${c.defect}</td>
+    <td class="${c.success ? "ok" : "bad"}">${c.success ? t("p2.pass") : t("p2.fail")}</td>
+  </tr>`).join("");
+
+  $("p2-variable").innerHTML = [
+    figure(t("p2.passivePeak"), `${formatted(report.variableProperty.passivePeakMgMl, 2)} mgI/mL`),
+    figure(t("p2.variablePeak"), `${formatted(report.variableProperty.variablePeakMgMl, 2)} mgI/mL`),
+    figure(t("p2.peakReduction"), `${(report.variableProperty.peakReduction * 100).toFixed(1)}%`),
+    figure(t("p2.meanViscosity"), `${formatted(report.variableProperty.meanViscosityMpaS, 2)} mPa·s`)
+  ].join("");
+  $("p2-stratification").innerHTML = [
+    figure(t("p2.interfaceMm"), `${formatted(report.stratification.interfaceMm, 2)} mm`),
+    figure(t("p2.richBelow"), report.stratification.richLayerBelow ? "✓" : "—")
+  ].join("");
+  $("p2-pulsatile").innerHTML = [
+    figure(t("p2.steadyPeak"), `${formatted(report.pulsatile.steady.instantaneousPeakHu)} HU`),
+    figure(t("p2.pulsatilePeak"), `${formatted(report.pulsatile.pulsatile.instantaneousPeakHu)} HU`),
+    figure(t("p2.pulsatilityIndex"), formatted(report.pulsatile.pulsatilityIndex, 2)),
+    figure(t("p2.wss"), `${formatted(report.pulsatile.wss.timeAveragedPa, 2)} Pa`),
+    figure(t("p2.pressureTimeAvg"), `${formatted(report.pulsatile.pressureDrop.timeAveragedPa, 1)} Pa`)
+  ].join("");
+  $("p2-nozzle").innerHTML = [
+    figure(t("p2.nozzleDrop"), `${formatted(report.nozzle.pressureDropPsi)} psi`),
+    figure(t("p2.nozzleJet"), `${formatted(report.nozzle.jetLengthMm)} mm`),
+    figure(t("p2.nozzleVerdict"), report.nozzle.referenceVerdict === "within" ? t("p2.verdictWithin") : t("p2.verdictOutside"))
+  ].join("");
+  void m;
 }
 
 function applyInput(input) {

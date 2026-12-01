@@ -11,7 +11,8 @@
     "test:i18n": "node --test test/i18n.test.js",
     "test:headless": "node --test test/headless.test.js",
     "test:p1": "node --test test/p1-imaging.test.js test/p1-property.test.js test/p1-differential.test.js",
-    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:p1 && npm run test:headless && npm run smoke",
+    "test:p2": "node --test test/p2-mesh-quality.test.js test/p2-stl-cleaning.test.js test/p2-variable-property.test.js test/p2-pulsatile.test.js test/p2-nozzle.test.js test/p2-bodydonor.test.js test/p2-differential.test.js test/p2-pipeline.test.js",
+    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:p1 && npm run test:p2 && npm run test:headless && npm run smoke",
     "smoke": "node scripts/smoke.mjs",
     "serve": "node scripts/serve.mjs"
   },

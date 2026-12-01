@@ -11,8 +11,9 @@ The checks are deliberately separated so a UI failure cannot disguise a physics 
 | Differential | `npm run test:differential` | generic clamp vs closed-form laminar clamp; saline turbulent branch |
 | i18n dictionary | `npm run test:i18n` | locale completeness, missing-key gate, interpolation |
 | P1 imaging/coupling | `npm run test:p1` | virtual-HU contract, local-mixing + surrogate seam, differential vs 0D-only, transport properties |
-| Headless render | `npm run test:headless` | real Chrome: locale toggle switches UI to English and back (incl. the P1 demo) |
-| End-to-end smoke | `npm run smoke` | CCTA and CTPA curve generation + pressure gate + P1 chain + cross-vendor demo + case library |
+| P2 cleaning/variable-property/pulsatile | `npm run test:p2` | mesh-quality receipt (contract C), STL cleaning pipeline, dirty-STL regression, variable-property transport, stratification, pulsatile differential, nozzle anchor, BodyDonor contract, P2 pipeline |
+| Headless render | `npm run test:headless` | real Chrome: locale toggle switches UI to English and back (incl. the P1 and P2 panels) |
+| End-to-end smoke | `npm run smoke` | CCTA and CTPA curve generation + pressure gate + P1 chain + cross-vendor demo + case library + P2 chain |
 | Full local gate | `npm run verify` | all above in sequence |
 
 ## Verify-loop record
@@ -51,10 +52,33 @@ With the `stenosis_75` local-mixing geometry the same four curves are attenuated
 - `assertVariablePropertyAvailable()` throws, so the variable-property (viscosity/density) transport reserved for P2 cannot be silently approximated by the passive-scalar path.
 - Case library: `generateCaseLibrary({targetCount: 54})` is deterministic (byte-identical on re-run) and every record validates against `p1-case-v1`.
 
+## P2 verify-loop record
+
+1. **Red:** the seven `test/p2-*.test.js` suites were written before their modules existed, so every one failed with `ERR_MODULE_NOT_FOUND`. They pin contract C (mesh-quality receipt), the cleaning pipeline, the dirty-STL regression set, variable-property transport, stratification, pulsatile flow, the nozzle anchor, the BodyDonor contract, and the P2 pipeline.
+2. **Green:** implemented `shared/stl-io.mjs` (parse/serialize + surface ops), `shared/geometry-builders.mjs` (synthetic watertight primitives + defect injectors), `shared/mesh-quality.mjs` (contract C), `shared/stl-cleaning.mjs` (8-step surface repair + bounded-iteration gate), `shared/variable-property.mjs` (concentration-dependent viscosity/density + stratification), `shared/pulsatile.mjs` (cardiac waveform + steady-vs-pulsatile differential), `shared/nozzle-anchor.mjs`, `shared/bodydonor-contract.mjs`, and `shared/p2-pipeline.mjs`.
+3. **Differential:** `test/p2-differential.test.js` pins the frozen P1 baseline (**513.3026 / 741.0932 HU** unchanged), asserts the passive variable-property path is byte-identical to the P1 kernel, and asserts the variable-property path is strictly below the passive peak.
+4. **Corrections found by the tests:** (a) the orientation check had to be winding/volume based, not centroid based (a curved tube has interior-facing faces relative to its centroid); (b) the boundary-loop walker duplicated the closing vertex, creating degenerate fan triangles — replaced with `extractBoundaryLoops`; (c) the pulsatile pressure drop was first computed through the injection catheter with cardiac output, giving an absurd 476 psi — corrected to a lumped aortic-root segment at blood viscosity; (d) the naive O(n²) self-intersection scan made the report ~450 ms per mesh — bounded to a `-1` sentinel above 1000 faces.
+
+### P2 deliverables and numbers
+
+- **Mesh-quality gate (contract C):** `MESH_QUALITY_RECEIPT_VERSION = "p2-mesh-receipt-v1"`; hard gate **negative volume = 0**; non-orthogonality ≤ 135°, skewness < 0.9, min volume > 1e-6. A clean mesh of every geometry passes; an inverted mesh and a sliver mesh are both refused.
+- **STL cleaning pipeline:** 9 independently-reported surface steps (duplicate/degenerate removal, orientation, non-manifold removal, component pruning, hole capping, re-orientation, extension, smoothing) with a bounded-iteration gate that flags over-cap cases for **manual intervention** rather than silently passing.
+- **Dirty-STL regression set:** **12** labeled cases; auto-repair success **12/12 = 100%** (gate ≥ 90%) with **zero negative volume**.
+- **Variable-property transport:** the passive path is byte-identical to P1; the variable-property path lowers the ROI peak from **12.559 → 11.776 mgI/mL (−6.2%)** with mean mixture viscosity **5.80 mPa·s**, and never creates mass.
+- **Gravitational stratification:** the denser contrast layer settles below the interface (aneurysm acceptance case, interface at **2.57 mm**, `richLayerBelow = true`).
+- **Pulsatile flow:** waveform `p2-pulsatile-v1`, cycle-mean-preserving; steady instantaneous peak **401.0 HU** vs pulsatile **1057.7 HU**, pulsatility index **2.27**, time-averaged WSS **0.21 Pa**.
+- **FDA-nozzle anchor:** contraction pressure drop **0.365 psi** (within the illustrative reference band), jet length **24 mm**.
+- **BodyDonor contract:** `p2-bodydonor-v1`; valid STL+metadata imports with provenance, missing metadata and unparseable STL both return structured failure receipts.
+- **P2 pipeline:** `p2-pipeline-v1`, deterministic (byte-identical on re-run), carries `calibrationStatus = "illustrative_placeholder"` and states the boundary against the containerized 3D solve.
+
+### P2 scope boundary
+
+This is the deterministic **surface + 0D** spine. The containerized 3D CFD solve (PyVista repair / VMTK centerline / snappyHexMesh / OpenFOAM) remains the **second compute layer** and is not run here; the mesh-quality metrics are surface proxies carrying the same names and hard-gate semantics as the volumetric `checkMesh` receipt, so the gate wiring is identical when that stage is attached. **No surrogate route is chosen:** FNO vs GNN stays undecided and `createSurrogateSeam()` still reports `implemented: false`.
+
 ## i18n record
 
 - **Dictionary:** `shared/i18n.mjs` — platform-neutral ESM so the web app and the Mini Program scaffold can import the same strings.
-- **Locales:** `zh` (default) and `en`; both define an identical key set (**138 keys each**; enforced by the missing-key gate).
+- **Locales:** `zh` (default) and `en`; both define an identical key set (**173 keys each**; enforced by the missing-key gate).
 - **Default:** `zh`, overridable by `localStorage["flowline.locale"]`; the persisted value is validated against the registered locales and falls back to the default.
 - **Coverage:** every user-visible web string, including the hero, all control labels and option text, chart axis/ticks/target/peak labels, all metric labels and helpers, the variable-property strip, the candidate panel, the three method cards, the footer, and the `aria-label` values, resolves through the dictionary. No hardcoded user-visible string remains in `web/`.
 - **Preserved unchanged:** the research-only labels, the calibration placeholder note, and all physics/numeric behavior. The headless check confirms the peak metric still renders as a plain `<number> HU` value in English.
@@ -100,10 +124,16 @@ Update the applicable gate(s) when a diff changes any of the following:
 - `shared/imaging.mjs` (conditioned HU) → `test/p1-imaging.test.js` calibration-guard, linearity, noise-derivation, and display-separation tests.
 - `shared/local-mixing.mjs` (0D→3D coupling) → `test/p1-differential.test.js` (identity geometry must reproduce the 0D-only curve and HU exactly) plus the FWHM-broadening/attenuation assertions; keep `assertVariablePropertyAvailable` throwing and `createSurrogateSeam().implemented === false`.
 - `shared/cross-vendor-demo.mjs` or the demo table → `test/p1-imaging.test.js` four-condition pin and the smoke gate's four-distinct-peaks + case-library determinism checks.
+- `shared/stl-io.mjs` / `shared/stl-cleaning.mjs` / `shared/mesh-quality.mjs` → `test/p2-stl-cleaning.test.js` and `test/p2-mesh-quality.test.js`; the negative-volume hard gate must stay 0 and the regression success rate must stay ≥ 90%.
+- `shared/variable-property.mjs` → `test/p2-variable-property.test.js` and the passive-path identity in `test/p2-differential.test.js` (the passive path must stay byte-identical to the P1 kernel).
+- `shared/pulsatile.mjs` → `test/p2-pulsatile.test.js` (cycle-mean preservation, periodicity, steady-vs-pulsatile differential).
+- `shared/nozzle-anchor.mjs` → `test/p2-nozzle.test.js`; the reference band must stay marked `public_benchmark` and illustrative until digitized.
+- `shared/bodydonor-contract.mjs` → `test/p2-bodydonor.test.js` (missing metadata and unparseable STL must both fail with a structured receipt).
+- `shared/p2-pipeline.mjs` → `test/p2-pipeline.test.js` and the P2 branch of the smoke gate.
 - Any new or changed user-visible string → add the key to **both** locales in `shared/i18n.mjs`; the missing-key gate fails on a one-sided key, and the headless gate fails on an untranslated `[data-i18n]` node.
 - Locale toggle / persistence → headless render gate (round trip and `localStorage` assertions).
 - Mini Program adapter → verify import is still from `shared/zero-d.mjs` and `shared/i18n.mjs`, not a forked calculator or dictionary.
 
 ## Limits
 
-This P0/P1 suite confirms code-level invariants, not clinical validity. The P1 local-mixing stage is a deterministic lumped transport kernel on parameterized ideal geometries — **not** a CFD solve — and the four-condition HU curves are produced from **illustrative placeholder** calibration. Published TEC/AIF reference curves, a real 3D solve (or the P3 surrogate), phantom/literature HU calibration, and a browser automation gate remain required before any clinical-research validation claim. Neither the FNO nor the GNN surrogate route is implemented (reserved seam only); variable-property (viscosity/density) transport is reserved for P2.
+This P0/P1/P2 suite confirms code-level invariants, not clinical validity. The P1 local-mixing stage is a deterministic lumped transport kernel on parameterized ideal geometries — **not** a CFD solve — and the four-condition HU curves are produced from **illustrative placeholder** calibration. The P2 STL cleaning pipeline is a deterministic surface stage; the containerized 3D mesher/CFD solve is the second compute layer and is not run here. The P2 mesh-quality metrics are surface proxies with the same names and hard-gate semantics as the volumetric `checkMesh` receipt. The nozzle reference band and the stratification / pulsatile parameters are illustrative placeholders. Published TEC/AIF reference curves, a real 3D solve (or the P3 surrogate), digitized benchmark calibration, and a browser automation gate remain required before any clinical-research validation claim. Neither the FNO nor the GNN surrogate route is implemented (reserved seam only); variable-property transport is now implemented in P2 but remains a lumped model, not a multicomponent CFD solve.

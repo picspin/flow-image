@@ -104,8 +104,21 @@ label > span { margin-top: -2px; color: var(--muted); font-family: var(--mono); 
 .p1-table td:first-child { font-family: var(--sans); text-align: left; }
 .p1-table .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; vertical-align: -1px; }
 .p1-placeholder { margin: 11px 0 0; padding-left: 11px; border-left: 3px solid var(--amber); color: var(--muted); font-size: 10px; }
+.p2-panel { margin-top: 22px; padding: 26px; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 16px 48px rgba(28,61,55,.06); }
+.p2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 16px; }
+.p2-card h3 { margin: 0 0 9px; color: var(--deep); font-size: 12px; }
+.p2-card h4 { margin: 14px 0 8px; color: var(--deep); font-size: 11px; }
+.p2-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.p2-figure { padding: 8px 10px; border-left: 2px solid var(--teal); background: #eef5f3; }
+.p2-figure span { display: block; color: var(--muted); font-family: var(--mono); font-size: 9px; }
+.p2-figure strong { display: block; margin-top: 2px; color: var(--deep); font-size: 15px; letter-spacing: -.03em; }
+.p2-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+.p2-table th { padding: 5px 7px; border-bottom: 1px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: 9px; text-align: left; }
+.p2-table td { padding: 5px 7px; border-bottom: 1px solid #e2ebe8; font-family: var(--mono); }
+.p2-table td.ok { color: var(--teal); }.p2-table td.bad { color: var(--critical); }
+.p2-boundary { margin: 16px 0 0; padding-left: 11px; border-left: 3px solid var(--deep); color: var(--muted); font-size: 10px; }
 footer { padding: 16px 4.5vw; border-top: 1px solid rgba(18,63,59,.18); color: var(--muted); font-family: var(--mono); font-size: 10px; }
 svg .axis, svg .grid { stroke: var(--line); } svg .axis { stroke-width: 1.25; } svg .grid { stroke-width: .7; } svg text { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
-@media (max-width: 900px) { .workbench { grid-template-columns: 1fr; }.controls { border-right: 0; border-bottom: 1px solid var(--line); }.intro { grid-template-columns: 1fr; gap: 22px; }.scope-note { max-width: 500px; }.metrics { grid-template-columns: repeat(2, 1fr); }.method-grid { grid-template-columns: 1fr; }.safety-row { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .masthead, main { padding-left: 16px; padding-right: 16px; }.brand small, .status { display: none; } .masthead-right { gap: 0; } main { padding-top: 28px; }.outputs { padding: 17px; }.controls { padding: 17px; }.panel-title { display: block; }.legend { padding-top: 11px; }.candidate { align-items: start; flex-direction: column; }.twocol { grid-template-columns: 1fr; gap: 0; }.cross-vendor { padding: 17px; }.p1-geometry { min-width: 0; margin-top: 12px; }.p1-stage { margin-left: 0; }.p1-table-wrap { overflow-x: auto; } }
+@media (max-width: 900px) { .workbench { grid-template-columns: 1fr; }.controls { border-right: 0; border-bottom: 1px solid var(--line); }.intro { grid-template-columns: 1fr; gap: 22px; }.scope-note { max-width: 500px; }.metrics { grid-template-columns: repeat(2, 1fr); }.method-grid { grid-template-columns: 1fr; }.safety-row { grid-template-columns: 1fr; }.p2-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .masthead, main { padding-left: 16px; padding-right: 16px; }.brand small, .status { display: none; } .masthead-right { gap: 0; } main { padding-top: 28px; }.outputs { padding: 17px; }.controls { padding: 17px; }.panel-title { display: block; }.legend { padding-top: 11px; }.candidate { align-items: start; flex-direction: column; }.twocol { grid-template-columns: 1fr; gap: 0; }.cross-vendor { padding: 17px; }.p1-geometry { min-width: 0; margin-top: 12px; }.p1-stage { margin-left: 0; }.p1-table-wrap { overflow-x: auto; }.p2-panel { padding: 17px; }.p2-figures { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }

@@ -65,3 +65,14 @@ test("P1 cross-vendor demo strings exist in both locales", () => {
     }
   }
 });
+
+test("P2 pipeline strings exist in both locales and keep the placeholder warning", () => {
+  for (const locale of LOCALES) {
+    assert.match(DICTIONARY[locale]["p2.placeholder"], /示意|illustrative/i);
+    assert.match(DICTIONARY[locale]["p2.boundary"], /3D CFD|3D/);
+    for (const key of ["p2.heading", "p2.cleaningHeading", "p2.regressionHeading", "p2.variableHeading", "p2.stratificationHeading", "p2.pulsatileHeading", "p2.nozzleHeading", "p2.successRate", "p2.negativeVolume", "p2.verdictWithin", "p2.verdictOutside"]) {
+      assert.equal(typeof DICTIONARY[locale][key], "string");
+      assert.ok(DICTIONARY[locale][key].length > 0, `${locale}.${key} is empty`);
+    }
+  }
+});

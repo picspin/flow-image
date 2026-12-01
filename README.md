@@ -1,4 +1,4 @@
-# Flowline — hemodynamics sandbox P0
+# Flowline — hemodynamics sandbox P0–P2
 
 > **Research prototype only. Not clinical decision support and not a treatment or scan-protocol recommendation.**
 
@@ -6,7 +6,7 @@ A local Web prototype for a four-compartment 0D contrast model:
 
 `peripheral injection → right heart → pulmonary circulation → left heart / aortic root`
 
-P0 is intentionally limited to **CCTA** and **CTPA**. It covers IDR, cardiac output, and saline flush; it does not implement a 1D arterial tree, patient-specific 3D geometry, or a liver dual-supply compartment.
+P0–P1 are intentionally limited to **CCTA** and **CTPA**. P0 covers IDR, cardiac output, and saline flush; P1 adds the 0D→3D local-mixing coupling and conditioned virtual HU; P2 adds the STL cleaning pipeline (contract C mesh-quality receipt), variable-viscosity/density transport with gravitational stratification, and pulsatile flow. The heavy 3D CFD solve remains the second compute layer and is not run here.
 
 ## Run locally
 

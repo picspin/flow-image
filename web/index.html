@@ -95,6 +95,24 @@
       <article><h2 data-i18n="method.limitTitle"></h2><p data-i18n="method.limitBody"></p></article>
       <article><h2 data-i18n="method.calibrationTitle"></h2><p data-i18n="method.calibrationBody"></p></article>
     </section>
+
+    <section class="cross-vendor" aria-labelledby="p1-heading">
+      <div class="panel-title">
+        <div><p class="kicker" data-i18n="p1.kicker"></p><h2 id="p1-heading" data-i18n="p1.heading"></h2></div>
+        <label class="p1-geometry"><span data-i18n="p1.geometryLabel"></span><select id="p1-geometry"></select></label>
+      </div>
+      <p class="lede" data-i18n="p1.lede"></p>
+      <svg id="p1-chart" viewBox="0 0 920 360" role="img" data-i18n-attr="aria-label:p1.chartAria"></svg>
+      <div class="p1-stage" id="p1-stage"></div>
+      <div class="p1-table-wrap">
+        <h3 data-i18n="p1.tableHeading"></h3>
+        <table class="p1-table">
+          <thead><tr><th data-i18n="p1.colCondition"></th><th data-i18n="p1.colSlope"></th><th data-i18n="p1.colPeakHu"></th><th data-i18n="p1.colPeakTime"></th><th data-i18n="p1.colCnr"></th><th data-i18n="p1.colNoise"></th></tr></thead>
+          <tbody id="p1-table-body"></tbody>
+        </table>
+        <p class="p1-placeholder" data-i18n="p1.placeholder"></p>
+      </div>
+    </section>
   </main>
   <footer><span data-i18n="footer.text"></span></footer>
   <script type="module" src="./app.mjs"></script>

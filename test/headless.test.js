@@ -134,6 +134,13 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     const zhPeak = await cdp.evaluate("document.querySelector('.metric strong').textContent");
     assert.equal(zhAgent, "ultravist_370", "default agent must remain Ultravist 370");
 
+    // P1 cross-vendor demo renders: four HU curves, four table rows, localized stage.
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-chart path').length"), 4, "P1 chart must draw four HU curves");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-table-body tr').length"), 4, "P1 table must have four condition rows");
+    const zhStage = await cdp.evaluate("document.getElementById('p1-stage').textContent");
+    assert.match(zhStage, /仅 0D/, `expected Chinese 0D stage, saw: ${zhStage}`);
+    assert.match(await cdp.evaluate("document.getElementById('p1-heading').textContent"), /四种成像条件/);
+
     // Switch to English through the real toggle button.
     await cdp.evaluate("document.getElementById('locale-en').click()");
     await new Promise((r) => setTimeout(r, 120));
@@ -151,6 +158,13 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     const enPeak = await cdp.evaluate("document.querySelector('.metric strong').textContent");
     assert.match(enPeak, /^[\d.]+ HU$/);
     assert.equal(enPeak.replace(" HU", ""), zhPeak.replace(" HU", ""), "locale switch changed the peak value");
+
+    // P1 demo also re-renders in English, and its geometry select is localized.
+    assert.equal(await cdp.evaluate("document.getElementById('p1-heading').textContent"), "One concentration curve, four imaging conditions");
+    const enStage = await cdp.evaluate("document.getElementById('p1-stage').textContent");
+    assert.match(enStage, /0D only/, `expected English 0D stage, saw: ${enStage}`);
+    assert.equal(await cdp.evaluate("document.querySelector('#p1-geometry option').textContent"), "0D only (aortic-root inlet)");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-table-body tr').length"), 4, "P1 table must survive the locale switch");
 
     // Persisted to localStorage.
     assert.equal(await cdp.evaluate("localStorage.getItem('flowline.locale')"), "en");

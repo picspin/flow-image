@@ -1,9 +1,28 @@
-# P0 handoff findings — 0D hemodynamics sandbox
+# P0/P1 handoff findings — 0D hemodynamics sandbox
 
 **Status:** implemented, locally committed, and locally verified.  
 **Commits:** `fc9eb97` (P0 web sandbox), `142bef2` (handoff findings), `32b0f80` (zh/en i18n), `8e9f6f5` (i18n handoff note), `4990a15` (headless teardown fix)  
 **Remote actions:** none (no push, no merge).  
 **Research-use status:** all UI and documentation surfaces label the prototype as research-only / not clinical decision support.
+
+## Phase addendum — P1: 0D→3D coupling + virtual HU + cross-vendor demo
+
+- **Deliverable 1 — 0D→3D coupling + conditioned virtual HU.** The 0D engine output is consumed as an arterial input function (AIF) by a deterministic local-mixing stage (`shared/local-mixing.mjs`) over parameterized ideal geometries (`straight`, `bifurcation`, `stenosis_50`, `stenosis_75`, `aneurysm`), and the local ROI concentration is converted to HU per imaging condition (`shared/imaging.mjs`). The imaging registry was moved out of `shared/zero-d.mjs` into `shared/imaging.mjs` and re-imported; **all P0 baseline numbers are byte-identical after the refactor** (513.3026 / 741.0932 / 834.1167 HU).
+- **Deliverable 2 — cross-vendor four-curve demo (P1 core product).** One fixed protocol + patient (Ultravist 370, 5 mL/s, 60 mL + 30 mL saline, 20G, male 175 cm/70 kg/60 y, CO estimated, LBW) → **one** concentration curve (peak **16.0407 mgI/mL**) → four HU curves:
+
+  | Condition | HU/(mgI/mL) | Peak HU | Noise penalty | CNR proxy |
+  |---|---|---|---|---|
+  | EID 120 kVp | 25 | 401.02 | 1.00 | 16.0 |
+  | EID 80 kVp | 38 | 609.55 | 1.45 | 11.1 |
+  | PCCT CdTe 70 keV | 32 | 513.30 | 1.12 | 14.3 |
+  | PCCT deep-silicon 70 keV | 30 | 481.22 | 1.18 | 13.6 |
+
+  With the `stenosis_75` geometry the four curves attenuate and delay (EID 120 → **256.28 HU @ 17 s**), demonstrating the 0D→3D seam. The web UI renders the four curves + comparison table (localized), with a geometry selector; the same demo is a Node core output.
+- **Hard constraints honored:** calibration values are explicitly `CALIBRATION_STATUS = "illustrative_placeholder"` (asserted by tests and shown in the UI); catalog guards and research-only labels are intact; every new user-visible string is in `shared/i18n.mjs` in **both** locales (**138 keys each**, Chinese default).
+- **No surrogate route chosen:** `createSurrogateSeam()` is a frozen `{route: "undecided", candidates: ["FNO","GNN"], implemented: false}` no-op; the smoke gate asserts `implemented === false`. `assertVariablePropertyAvailable()` throws, so P2's variable-property transport cannot be silently approximated. The coupling is deterministic (no randomness).
+- **Case library:** `generateCaseLibrary({targetCount: 54})` produces **54** schema-valid `p1-case-v1` records, byte-identical on re-run.
+- **Correction caught by the verify-loop:** the first smoke gate asserted the ROI peak could not move earlier than the inlet peak. That is physically wrong for the sharp-falling-edge CTPA AIF, where dispersion moves the apparent peak **earlier** (broadening `-2.50 s`). The robust invariant is peak **broadening** (FWHM, always positive) plus peak **attenuation**; an `fwhmS` metric was added and the assertion was corrected in the smoke gate and both P1 test files.
+- **Verification:** `npm run verify` **green twice in a row**: 7 baseline-unit + 5 property + 2 differential + 7 i18n + **18 P1** + 1 headless tests (**40 total**), 0 failures, plus E2E smoke PASS. Headless gate now also asserts the P1 demo (four curves, four table rows, localized stage/labels) renders and survives the locale round trip. Zero leftover `/tmp/flowline-chrome-*` dirs.
 
 ## Phase addendum — zh/en i18n (commit `32b0f80`)
 
@@ -57,20 +76,25 @@
 
 ## Important limitations / follow-up gates
 
-- HU calibration values are conspicuously marked **illustrative placeholders**. They must be replaced by versioned PCCT-CdTe/EID phantom/literature calibration before external or research-validation claims.
+- HU calibration values are conspicuously marked **illustrative placeholders** (`CALIBRATION_STATUS = "illustrative_placeholder"`). They must be replaced by versioned PCCT-CdTe/EID phantom/literature calibration before external or research-validation claims.
+- The P1 local-mixing stage is a **deterministic lumped transport kernel on ideal geometries, not a CFD solve**. A real 3D solve (or the P3 surrogate) is still required; the FNO-vs-GNN decision is deferred and neither route is built.
+- Variable-property (viscosity/density) transport is reserved for P2; `assertVariablePropertyAvailable()` throws rather than approximating it.
 - This is a code-invariant verification suite, **not clinical validation**. Published CCTA/CTPA TEC/AIF reference curve digitization and quantitative error gates (TTP ≤2 s; peak ≤15%) remain open.
-- The current 0D model has no recirculation or individual-patient calibration fit; these are deliberately out of P0’s minimal four-compartment scope.
+- The current 0D model has no recirculation or individual-patient calibration fit; these are deliberately out of the minimal four-compartment scope.
 - Only fully verified density entries appear in the interactive selector. To expose catalog entries such as Omnipaque/Iomeron/Xenetix/Optiray, first fill their source-verified density endpoints in the catalog; do not interpolate them.
 - A genuine Mini Program build/bundle is still needed once an AppID/account and toolchain are available. It must retain the shared engine rather than fork its physics.
-- The browser gate is now automated: `test/headless.test.js` drives real headless Chrome over CDP. It skips cleanly where Chrome is absent, so a machine without Chrome still runs the rest of the suite.
+- The browser gate is automated: `test/headless.test.js` drives real headless Chrome over CDP (incl. the P1 demo). It skips cleanly where Chrome is absent.
 
 ## File map
 
 - `README.md` — run steps, architecture, constraints.
-- `shared/zero-d.mjs` — shared physics/data contract.
+- `shared/zero-d.mjs` — shared 0D physics/data contract.
+- `shared/imaging.mjs` — conditioned virtual-HU registry (`ImagingCondition`, `EvaluationCondition`, `concentrationToHu`, attenuation, noise/CNR).
+- `shared/local-mixing.mjs` — P1 0D→3D local-mixing stage, ideal geometry library, reserved surrogate seam.
+- `shared/cross-vendor-demo.mjs` — P1 cross-vendor four-curve demo, case-record schema, deterministic case library.
 - `shared/i18n.mjs` — shared zh/en dictionary and translator.
-- `web/` — local Web UI.
+- `web/` — local Web UI (incl. the P1 cross-vendor demo section).
 - `miniprogram/` — non-blocking scaffold.
-- `test/` — unit, property, differential, i18n, and headless render tests.
+- `test/` — unit, property, differential, i18n, P1 (imaging/coupling/differential), and headless render tests.
 - `scripts/smoke.mjs` / `scripts/serve.mjs` — E2E smoke and local host.
 - `docs/verification.md` — gates, verify-loop records, and diff-triggered checklist.

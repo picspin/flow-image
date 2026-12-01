@@ -9,7 +9,15 @@
  *
  * This module is platform-neutral ESM: the web app and the Mini Program adapter
  * consume exactly this file. It is not clinical decision support.
+ *
+ * The conditioned virtual-HU conversion and the imaging-condition registry live
+ * in ./imaging.mjs and are re-exported here for backward compatibility. HU is
+ * still C -> HU | ImagingCondition; this module only forwards to that module.
  */
+
+import { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, concentrationToHu, getEvaluationCondition, getImagingCondition, patientAttenuationFactor } from "./imaging.mjs";
+
+export { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, patientAttenuationFactor };
 
 export const PSI_PER_PA = 1 / 6894.757293168;
 export const PA_PER_PSI = 6894.757293168;
@@ -82,29 +90,6 @@ export const CATHETERS = Object.freeze({
 
 export const EXTENSION_DEFAULT = Object.freeze({
   name: "Injector extension", innerDiameterMm: 1.5, lengthM: 1.2, minorLossK: 0
-});
-
-export const IMAGING_CONDITIONS = Object.freeze({
-  eid_120: {
-    id: "eid_120", label: "EID · 120 kVp", detectorType: "eid", detectorMaterial: "scintillator",
-    spectrum: "120kVp", huPerMgIMl: 25, noisePenalty: 1.0, cnrReferenceMin: 8,
-    calibrationSource: "Illustrative v1 placeholder; replace with phantom/literature calibration."
-  },
-  pcct_cdte_70: {
-    id: "pcct_cdte_70", label: "PCCT CdTe · 70 keV", detectorType: "pcct", detectorMaterial: "CdTe",
-    spectrum: "70keV", huPerMgIMl: 32, noisePenalty: 1.12, cnrReferenceMin: 8,
-    calibrationSource: "Illustrative v1 placeholder; replace with phantom/literature calibration."
-  },
-  pcct_cdte_40: {
-    id: "pcct_cdte_40", label: "PCCT CdTe · 40 keV", detectorType: "pcct", detectorMaterial: "CdTe",
-    spectrum: "40keV", huPerMgIMl: 52, noisePenalty: 2.25, cnrReferenceMin: 8,
-    calibrationSource: "Illustrative low-energy condition; inverse optimization must keep CNR constraint."
-  }
-});
-
-export const EVALUATION_CONDITIONS = Object.freeze({
-  ccta: { id: "ccta", label: "CCTA", target: "aortic_root", windowWidth: 800, windowLevel: 100, roiSampling: "mean", targetHu: 350 },
-  ctpa: { id: "ctpa", label: "CTPA", target: "pulmonary_artery", windowWidth: 700, windowLevel: 100, roiSampling: "mean", targetHu: 250 }
 });
 
 function assertFinite(value, label) {
@@ -253,12 +238,6 @@ function transportStep(massMg, volumeMl, flowMlS, incomingMassFluxMgS, dtS) {
   return Math.max(0, massMg + inflowMg - outflowMg);
 }
 
-export function patientAttenuationFactor({ weightKg, waterEquivalentDiameterMm = null, detectorType }) {
-  const bodyTerm = waterEquivalentDiameterMm == null ? Math.max(0, weightKg - 70) / 100 : Math.max(0, waterEquivalentDiameterMm - 300) / 500;
-  const detectorModifier = detectorType === "pcct" ? 0.55 : 1;
-  return clamp(1 - 0.18 * bodyTerm * detectorModifier, 0.65, 1);
-}
-
 function buildPhasePlan(input, contrastProps) {
   const contrastPhase = {
     kind: "contrast", volumeMl: input.contrastVolumeMl, requestedRateMlS: input.rateMlS,
@@ -292,9 +271,8 @@ export function simulate(input = createDefaultInput()) {
   p.catheter = input.catheter ?? CATHETERS["20G"];
   p.extension = input.extension ?? EXTENSION_DEFAULT;
   const contrast = contrastProperties(p.agentId, p.temperatureC);
-  const imaging = IMAGING_CONDITIONS[p.imagingId];
-  const evaluation = EVALUATION_CONDITIONS[p.evaluationId ?? p.scenario];
-  if (!imaging || !evaluation) throw new Error("Unknown imaging or evaluation condition.");
+  const imaging = getImagingCondition(p.imagingId);
+  const evaluation = getEvaluationCondition(p.evaluationId ?? p.scenario);
 
   const coLMin = estimateCoLMin({ ...p.patient });
   const flowMlS = coLMin * 1000 / 60;
@@ -332,8 +310,9 @@ export function simulate(input = createDefaultInput()) {
     const aorticMgMl = state.aorticRoot / volumes.aorticRoot;
     const pulmonaryArteryMgMl = state.rightHeart / volumes.rightHeart;
     const roiMgMl = evaluation.target === "pulmonary_artery" ? pulmonaryArteryMgMl : aorticMgMl;
+    // Conditioned conversion via the shared imaging module: C -> HU | ImagingCondition.
     const attenuation = patientAttenuationFactor({ weightKg: p.patient.weightKg, detectorType: imaging.detectorType });
-    const hu = roiMgMl * imaging.huPerMgIMl * attenuation;
+    const hu = concentrationToHu(roiMgMl, imaging, { attenuation });
     const cnrProxy = hu / imaging.noisePenalty;
     points.push({
       tS: Number(t.toFixed(3)), aorticMgMl, pulmonaryArteryMgMl, roiMgMl, hu, cnrProxy,

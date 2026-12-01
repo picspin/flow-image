@@ -2,6 +2,9 @@ import {
   CATHETERS, CONTRAST_AGENTS, EVALUATION_CONDITIONS, IMAGING_CONDITIONS,
   createDefaultInput, estimateCoLMin, optimizeProtocol, simulate
 } from "../shared/zero-d.mjs";
+import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
+import { GEOMETRIES } from "../shared/local-mixing.mjs";
+import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +40,9 @@ function initOptionLists() {
   setOptions("imaging", Object.values(IMAGING_CONDITIONS).map((item) => [item.id, item.label]));
   $("agent").value = defaults.agentId;
   $("imaging").value = defaults.imagingId;
+  // P1 cross-vendor demo: geometry labels are localized, so this list is rebuilt
+  // on locale change (see applyStaticText). Option values stay language-neutral.
+  setOptions("p1-geometry", [["", t("p1.geometryNone")], ...Object.values(GEOMETRIES).map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
 }
 
 function applyStaticText() {
@@ -53,6 +59,10 @@ function applyStaticText() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   }
+  // Rebuild the localized geometry options while preserving the current choice.
+  const chosen = $("p1-geometry").value;
+  setOptions("p1-geometry", [["", t("p1.geometryNone")], ...Object.values(GEOMETRIES).map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
+  $("p1-geometry").value = chosen;
 }
 
 function number(id) { return Number($(id).value); }
@@ -162,6 +172,58 @@ function refresh() {
   const input = readInput(); updateControls(input);
   // update after CO fallback changes its UI slider
   const result = simulate(readInput()); drawChart(result); renderMetrics(result);
+  renderCrossVendorDemo();
+}
+
+const DEMO_COLORS = { eid_120: "#8d9c99", eid_80: "#c2643b", pcct_cdte_70: "#087c73", pcct_deep_silicon_70: "#5a54a8" };
+
+// P1 core deliverable: one fixed protocol + patient -> one concentration curve ->
+// four HU curves (EID 120, EID 80, PCCT CdTe 70 keV, PCCT deep-silicon 70 keV).
+function renderCrossVendorDemo() {
+  const geometry = $("p1-geometry").value || null;
+  const demo = buildCrossVendorDemo({ geometry });
+  const svg = $("p1-chart"); svg.replaceChildren();
+  const W = 920, H = 360, L = 59, R = 18, T = 18, B = 44;
+  const w = W - L - R, h = H - T - B;
+  const curves = demo.comparison;
+  const duration = curves[0].curve.at(-1).tS;
+  const maxY = Math.max(100, Math.ceil(Math.max(...curves.flatMap((c) => c.curve.map((p) => p.hu))) / 100) * 100);
+  const x = (time) => L + (time / duration) * w;
+  const y = (value) => T + h - (Math.max(0, value) / maxY) * h;
+  const add = (tag, attrs, text = null) => { const node = document.createElementNS("http://www.w3.org/2000/svg", tag); Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v)); if (text) node.textContent = text; svg.append(node); return node; };
+
+  for (let tick = 0; tick <= maxY; tick += 100) { add("line", { x1: L, x2: W - R, y1: y(tick), y2: y(tick), class: "grid" }); add("text", { x: L - 10, y: y(tick) + 3.5, "text-anchor": "end" }, String(tick)); }
+  for (let tick = 0; tick <= duration; tick += 10) { add("line", { x1: x(tick), x2: x(tick), y1: T, y2: H - B, class: "grid", opacity: ".55" }); add("text", { x: x(tick), y: H - 18, "text-anchor": "middle" }, t("chart.tickSeconds", { value: tick })); }
+  add("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, class: "axis" }); add("line", { x1: L, x2: L, y1: T, y2: H - B, class: "axis" });
+  add("text", { x: 15, y: T + h / 2, transform: `rotate(-90 15 ${T + h / 2})`, "text-anchor": "middle" }, t("p1.axisY"));
+
+  for (const entry of curves) {
+    const color = DEMO_COLORS[entry.imagingId] ?? "#333";
+    const d = entry.curve.map((p, i) => `${i ? "L" : "M"}${x(p.tS).toFixed(2)},${y(p.hu).toFixed(2)}`).join(" ");
+    add("path", { d, fill: "none", stroke: color, "stroke-width": "2.5", "stroke-linejoin": "round" });
+    add("circle", { cx: x(entry.peakTimeS), cy: y(entry.peakHu), r: 3.5, fill: color });
+  }
+  // Inline legend labels are also in the shared locale dictionary.
+  let legendX = L;
+  for (const entry of curves) {
+    const color = DEMO_COLORS[entry.imagingId] ?? "#333";
+    const labelText = t(`p1.condition.${entry.imagingId}`);
+    add("line", { x1: legendX, x2: legendX + 20, y1: T + 8, y2: T + 8, stroke: color, "stroke-width": "3" });
+    add("text", { x: legendX + 25, y: T + 12, fill: "#3a4a48" }, labelText);
+    legendX += 34 + labelText.length * 8.2;
+  }
+
+  const geoLabel = geometry ? t(`p1.geo.${geometry}`) : null;
+  $("p1-stage").textContent = geometry ? t("p1.stageMixed", { geometry: geoLabel }) : t("p1.stage0d");
+
+  $("p1-table-body").innerHTML = demo.table.map((row) => `<tr>
+    <td><span class="swatch" style="background:${DEMO_COLORS[row.imagingId] ?? "#333"}"></span>${t(`p1.condition.${row.imagingId}`)}</td>
+    <td>${formatted(row.huPerMgIMl, 0)}</td>
+    <td>${formatted(row.peakHu)}</td>
+    <td>${formatted(row.peakTimeS)}</td>
+    <td>${formatted(row.cnrProxyAtPeak)}</td>
+    <td>${formatted(row.noisePenalty, 2)}</td>
+  </tr>`).join("");
 }
 
 function applyInput(input) {
@@ -179,6 +241,7 @@ function setLocale(next) {
 
 $("controls").addEventListener("input", refresh);
 $("controls").addEventListener("change", refresh);
+$("p1-geometry").addEventListener("change", renderCrossVendorDemo);
 $("reset").addEventListener("click", () => { applyInput(defaults); $("candidate").hidden = true; });
 $("optimize").addEventListener("click", () => {
   const input = readInput(); const targetHu = EVALUATION_CONDITIONS[input.scenario].targetHu;

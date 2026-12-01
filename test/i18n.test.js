@@ -55,3 +55,13 @@ test("research-only and calibration guard strings survive in both locales", () =
   assert.match(DICTIONARY.zh["calibration.note"], /示意占位/);
   assert.match(DICTIONARY.en["calibration.note"], /illustrative placeholders/);
 });
+
+test("P1 cross-vendor demo strings exist in both locales", () => {
+  for (const locale of LOCALES) {
+    assert.match(DICTIONARY[locale]["p1.placeholder"], /示意|illustrative/i);
+    for (const condition of ["eid_120", "eid_80", "pcct_cdte_70", "pcct_deep_silicon_70"]) {
+      assert.equal(typeof DICTIONARY[locale][`p1.condition.${condition}`], "string");
+      assert.ok(DICTIONARY[locale][`p1.condition.${condition}`].length > 0);
+    }
+  }
+});

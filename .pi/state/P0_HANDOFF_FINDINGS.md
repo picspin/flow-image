@@ -1,4 +1,4 @@
-# P0/P1/P2 handoff findings — 0D hemodynamics sandbox
+# P0/P1/P2/P3 handoff findings — 0D hemodynamics sandbox
 
 **Status:** implemented, locally committed, and locally verified.  
 **Commits:** `fc9eb97` (P0 web sandbox), `142bef2` (handoff findings), `32b0f80` (zh/en i18n), `8e9f6f5` (i18n handoff note), `4990a15` (headless teardown fix), `14e3e8c` (P1 0D→3D HU coupling)  
@@ -23,6 +23,18 @@
 - **Case library:** `generateCaseLibrary({targetCount: 54})` produces **54** schema-valid `p1-case-v1` records, byte-identical on re-run.
 - **Correction caught by the verify-loop:** the first smoke gate asserted the ROI peak could not move earlier than the inlet peak. That is physically wrong for the sharp-falling-edge CTPA AIF, where dispersion moves the apparent peak **earlier** (broadening `-2.50 s`). The robust invariant is peak **broadening** (FWHM, always positive) plus peak **attenuation**; an `fwhmS` metric was added and the assertion was corrected in the smoke gate and both P1 test files.
 - **Verification:** `npm run verify` **green twice in a row**: 7 baseline-unit + 5 property + 2 differential + 7 i18n + **18 P1** + 1 headless tests (**40 total**), 0 failures, plus E2E smoke PASS. Headless gate now also asserts the P1 demo (four curves, four table rows, localized stage/labels) renders and survives the locale round trip. Zero leftover `/tmp/flowline-chrome-*` dirs.
+
+## Phase addendum — P3: surrogate + inverse optimization + calibration + discrete OEM protocols
+
+- **Deliverable 1 — online 0D surrogate (route: lightweight regression, operator-set).** `shared/surrogate.mjs` (`p3-surrogate-v1`): an interpretable Bayesian (ridge) regression over a **cubic polynomial basis in the logs of derived hemodynamic quantities** (iodine load, central blood volume, injection duration, cardiac output) — NOT a field-to-field operator learner. The design gate does not need one. **Held-out TEC peak error max 4.97% / mean 1.08%** (gate ≤10%); **single-shot inference 0.003 ms** (gate <100 ms). Every prediction carries a 95% CI and an applicability-domain flag; out-of-domain queries return `inDomain: false`, never a silent extrapolation.
+- **Deliverable 2 — inverse optimization.** `shared/inverse-optimize.mjs` (`p3-inverse-v1`): structured objective (HU band / platform / iodine ceiling; prose rejected), **inner surrogate search + outer authoritative 0D recheck** (the offline 3D recheck is the second compute layer). Standard case set (7 cases): **hit rate 100% within ≤20 rounds**, **iodine saving 19.4%** vs the 22.2 gI baseline. Feasible solutions carry a CI; an unreachable target returns `feasible: false` with a reason and a nearest feasible point — never a fabricated protocol.
+- **Deliverable 3 — Test Bolus calibration.** `shared/test-bolus.mjs` (`p3-test-bolus-v1`): 12 mL reference bolus → fit of CO / central blood volume / dispersion. Calibrated main-bolus peak-time error **0.00 s** vs uncalibrated population-prior **0.50 s** (calibrated beats the L1 baseline). Fit residual RMS 0.018 mgI/mL; parameter uncertainty reported.
+- **Deliverable 4 — 3D field surrogate (FNO + residual U-Net).** `shared/field-surrogate.mjs` (`p3-field-surrogate-v1`) on the four fixed ideal families (straight / bifurcation / stenosis / aneurysm). Plain FNO max field error 0.023–0.064; the **residual U-Net lowers it to 0.006–0.017** and recovers **99–100% of the high-frequency energy** the truncated spectral modes drop in the jet/shear-layer region (the operator-noted spectral-bias fix).
+- **Deliverable 5 — discrete OEM acquisition protocols (user-added constraint, this phase).** `shared/acquisition-protocol.mjs` (`p3-acquisition-v1`): **9 discrete protocols** across PCCT (CdTe / deep-silicon) and EID-CT (120 / 80, dual-source and wide-detector flavors). The acquisition **R-R mode is a discrete indexed factor** (`dual_source_high_pitch_prospective` ×1.08, `wide_detector_one_beat_axial` ×0.94, `single_source_helical` ×1.00) carried into the HU conversion, plus a temporal-blur window. On one shared 120 kVp EID curve the two R-R modes differ by **56.1 HU (433.1 vs 377.0, ×1.15)** — attributable to the acquisition mode alone. **No continuous kVp axis, no tube-voltage slider**; the baseline protocol's unit factor keeps the P1 HU conversion byte-identical.
+- **Hard constraints honored:** HU calibration stays `illustrative_placeholder`; all new strings in `shared/i18n.mjs` in **both** locales (**224 keys each**, Chinese default); surrogate applicability domain always labeled; the coupling stays deterministic.
+- **Corrections caught by the verify-loop:** (a) a linear surrogate could not meet the 10% gate (77%) and a plain quadratic plateaued at ~11–26% → moved to a cubic-in-logs basis (~5%); (b) the plateau was measured against the evaluation's fixed display target instead of the objective's `huMin` → corrected; (c) the inner search and the forward recheck used different imaging conditions (slope 32 vs 25) → unified; (d) `measureInferenceMs` used Node's `process.hrtime`, absent in the browser, which silently broke the panel render → replaced with a platform-neutral clock.
+- **Verification:** `npm run verify` **green twice**: 7 unit + 5 property + 2 differential + 10 i18n + 18 P1 + 47 P2 + **45 P3** + 1 headless (**135 total**), 0 failures, plus E2E smoke PASS (`P3: surrogate peak err 5.0%, inference 0.003 ms, inverse hit 100% in <=20 rounds, calibration, FNO+U-Net field surrogate, 9 discrete OEM protocols`). `test/p3-differential.test.js` pins the frozen P1/P2 baselines (**513.3026 / 741.0932 HU** unchanged). Zero leftover `/tmp/flowline-chrome-*` dirs.
+- **Screenshots:** `docs/p3-web-zh.png`, `docs/p3-web-en.png`.
 
 ## Phase addendum — P2: STL cleaning + variable property/stratification + pulsatile
 
@@ -82,7 +94,7 @@
 
 5. **Verification framework** — `docs/verification.md`
    - verify-loop record (red test first), unit anchors, property checks, differential checks, E2E smoke, gate isolation, and diff-triggered checklist.
-   - `npm run verify`: **PASS**. It runs **88** tests total — 7 main, 5 property, 2 differential, 8 i18n, 18 P1, 47 P2, 1 headless — plus both CCTA/CTPA smoke paths and the P1/P2 chains.
+   - `npm run verify`: **PASS**. It runs **135** tests total — 7 main, 5 property, 2 differential, 10 i18n, 18 P1, 47 P2, 45 P3, 1 headless — plus both CCTA/CTPA smoke paths and the P1/P2/P3 chains.
    - Pinned pressure checks passed: 20G catheter-only H–P **23.9 psi ±2%**; local loss approximately **19 psi** (20G) and **66 psi** (22G).
    - Browser QA: local UI loaded without console errors; inverse candidate and apply flow were manually exercised.
 
@@ -93,7 +105,8 @@
 - Variable-property (viscosity/density) transport is now **implemented in P2** (`shared/variable-property.mjs`), but it is a lumped model, not a multicomponent CFD solve. The P1 kernel's `assertVariablePropertyAvailable()` still throws so the P1 passive path cannot silently absorb it; P2's separate module lifts the guard for its own path.
 - The P2 STL cleaning pipeline is a **deterministic surface stage**; the containerized 3D mesher/CFD solve (PyVista / VMTK / snappyHexMesh / OpenFOAM) is the **second compute layer** and is not run here. The mesh-quality metrics are surface proxies carrying the same names and hard-gate semantics as the volumetric `checkMesh` receipt.
 - The nozzle reference band, the stratification parameters, and the pulsatile waveform parameters are **illustrative placeholders**, not digitized benchmark values.
-- This is a code-invariant verification suite, **not clinical validation**. Published CCTA/CTPA TEC/AIF reference curve digitization and quantitative error gates (TTP ≤2 s; peak ≤15%) remain open.
+- The P3 online 0D surrogate is an **interpretable regression distilled from the 0D engine**, and the P3 3D field surrogate is a **self-contained FNO + residual U-Net trained on analytic ideal-geometry fields** — neither is a real CFD solve. The containerized 3D CFD solve remains the **second compute layer** and is not run here. The P3 discrete OEM acquisition protocols and their HU factors / temporal-blur windows are **illustrative placeholders**. The surrogate labels its applicability domain and never extrapolates silently. The **FNO-vs-GNN seam is now resolved in favor of FNO** for the 3D field route (on the four fixed ideal families), while the 0D fast surrogate deliberately uses a lightweight regression; the P1 `createSurrogateSeam()` remains the historical no-op record.
+- This is a code-invariant verification suite, **not clinical validation**. Published CCTA/CTPA TEC/AIF reference curve digitization and quantitative error gates (TTP ≤2 s; peak ≤15%) remain open. The Test Bolus calibration is validated only against a synthetic reference curve, not clinical data.
 - The current 0D model has no recirculation or individual-patient calibration fit; these are deliberately out of the minimal four-compartment scope.
 - Only fully verified density entries appear in the interactive selector. To expose catalog entries such as Omnipaque/Iomeron/Xenetix/Optiray, first fill their source-verified density endpoints in the catalog; do not interpolate them.
 - A genuine Mini Program build/bundle is still needed once an AppID/account and toolchain are available. It must retain the shared engine rather than fork its physics.
@@ -115,9 +128,15 @@
 - `shared/nozzle-anchor.mjs` — P2 FDA-nozzle public-benchmark anchor.
 - `shared/bodydonor-contract.mjs` — P2 BodyDonor segmentation import contract (`p2-bodydonor-v1`).
 - `shared/p2-pipeline.mjs` — P2 pipeline orchestrator + deterministic case library (`p2-pipeline-v1`).
+- `shared/surrogate.mjs` — P3 online 0D regression surrogate (`p3-surrogate-v1`).
+- `shared/inverse-optimize.mjs` — P3 inverse optimization (`p3-inverse-v1`).
+- `shared/test-bolus.mjs` — P3 Test Bolus calibration (`p3-test-bolus-v1`).
+- `shared/field-surrogate.mjs` — P3 FNO + residual U-Net 3D field surrogate (`p3-field-surrogate-v1`).
+- `shared/acquisition-protocol.mjs` — P3 discrete OEM acquisition protocols (`p3-acquisition-v1`).
+- `shared/p3-pipeline.mjs` — P3 pipeline orchestrator + case library (`p3-pipeline-v1`).
 - `shared/i18n.mjs` — shared zh/en dictionary and translator.
-- `web/` — local Web UI (incl. the P1 cross-vendor demo section and the P2 panel).
+- `web/` — local Web UI (incl. the P1 cross-vendor demo section and the P2/P3 panels).
 - `miniprogram/` — non-blocking scaffold.
-- `test/` — unit, property, differential, i18n, P1 (imaging/coupling/differential), P2 (8 suites), and headless render tests.
+- `test/` — unit, property, differential, i18n, P1 (imaging/coupling/differential), P2 (8 suites), P3 (7 suites), and headless render tests.
 - `scripts/smoke.mjs` / `scripts/serve.mjs` — E2E smoke and local host.
 - `docs/verification.md` — gates, verify-loop records, and diff-triggered checklist.

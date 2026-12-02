@@ -6,6 +6,7 @@ import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
+import { buildP3Report } from "../shared/p3-pipeline.mjs";
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -175,6 +176,7 @@ function refresh() {
   const result = simulate(readInput()); drawChart(result); renderMetrics(result);
   renderCrossVendorDemo();
   renderP2Panel();
+  renderP3Panel();
 }
 
 const DEMO_COLORS = { eid_120: "#8d9c99", eid_80: "#c2643b", pcct_cdte_70: "#087c73", pcct_deep_silicon_70: "#5a54a8" };
@@ -271,6 +273,69 @@ function renderP2Panel() {
     figure(t("p2.nozzleVerdict"), report.nozzle.referenceVerdict === "within" ? t("p2.verdictWithin") : t("p2.verdictOutside"))
   ].join("");
   void m;
+}
+
+// P3 deterministic spine: the 0D regression surrogate (with gate numbers), the
+// inverse optimizer's standard case set, the Test Bolus calibration, and the
+// FNO + residual U-Net 3D field surrogate.
+function renderP3Panel() {
+  let report;
+  try { report = buildP3Report(); } catch { return; }
+
+  $("p3-surrogate").innerHTML = [
+    figure(t("p3.gatePeakErr"), `${(report.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% · ${t("p3.gatePeakLimit")}`),
+    figure(t("p3.peakErrMean"), `${(report.surrogate.heldOut.meanPeakRelErr * 100).toFixed(2)}%`),
+    figure(t("p3.gateInference"), `${report.surrogate.inferenceMs.toFixed(3)} ms · ${t("p3.gateInferenceLimit")}`),
+    figure(t("p3.trainingCount"), String(report.surrogate.trainingCount)),
+    figure(t("p3.routeRegression"), report.surrogate.route)
+  ].join("");
+
+  $("p3-inverse").innerHTML = [
+    figure(t("p3.inverseHitRate"), `${(report.inverse.standardCaseSet.hitRate * 100).toFixed(0)}%`),
+    figure(t("p3.inverseMaxRounds"), `${report.inverse.standardCaseSet.maxRoundsUsed}/20`),
+    figure(t("p3.inverseIodineSaving"), `${(report.inverse.standardCaseSet.iodineSavingFraction * 100).toFixed(1)}%`),
+    figure(t("p3.inverseCaseCount"), String(report.inverse.standardCaseSet.caseCount))
+  ].join("");
+  $("p3-inverse-body").innerHTML = report.inverse.solutions.map((s) => `<tr>
+    <td>${s.id}</td>
+    <td class="${s.feasible ? "ok" : "bad"}">${s.feasible ? t("p3.caseFeasible") : t("p3.caseInfeasible")}</td>
+    <td>${s.feasible ? `${formatted(s.prediction.peakHu, 0)} HU` : "—"}</td>
+    <td>${s.roundsUsed}</td>
+  </tr>`).join("");
+
+  const fit = report.calibration.fit;
+  const pred = report.calibration.prediction;
+  $("p3-calibration").innerHTML = [
+    figure(t("p3.calibratedErr"), `${formatted(pred.calibrated.peakTimeErrS, 2)} s`),
+    figure(t("p3.uncalibratedErr"), `${formatted(pred.uncalibrated.peakTimeErrS, 2)} s`),
+    figure(t("p3.fittedCo"), `${formatted(fit.parameters.coLMin, 2)} L/min`),
+    figure(t("p3.fitResidual"), `${formatted(fit.residual.rmsMgMl, 3)} mgI/mL`)
+  ].join("");
+
+  $("p3-field-route").innerHTML = [
+    figure(t("p3.routeFno"), report.fieldSurrogate.metadata.route)
+  ].join("");
+  $("p3-field-body").innerHTML = report.fieldSurrogate.families.map((f) => `<tr>
+    <td>${t(`p3.family.${f.family}`)}</td>
+    <td>${formatted(f.fnoMaxErr, 3)}</td>
+    <td>${formatted(f.hybridMaxErr, 3)}</td>
+    <td>${(f.recoveredFraction * 100).toFixed(0)}%</td>
+  </tr>`).join("");
+
+  const acq = report.acquisition.modeContrast;
+  $("p3-acquisition").innerHTML = [
+    figure(t("p3.acqProspective"), `${formatted(acq.prospectivePeakHu)} HU`),
+    figure(t("p3.acqAxial"), `${formatted(acq.axialPeakHu)} HU`),
+    figure(t("p3.acqDelta"), `${formatted(acq.peakHuDelta)} HU`),
+    figure(t("p3.acqModeNote"), `×${formatted(acq.peakHuRatio, 2)}`)
+  ].join("");
+  $("p3-acquisition-body").innerHTML = report.acquisition.protocols.map((p) => `<tr>
+    <td>${p.id}</td>
+    <td>${p.oemClass}</td>
+    <td>${p.spectrum}</td>
+    <td>${p.acquisitionMode}</td>
+    <td>${formatted(p.huFactor, 2)}</td>
+  </tr>`).join("");
 }
 
 function applyInput(input) {

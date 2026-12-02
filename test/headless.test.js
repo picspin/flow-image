@@ -147,6 +147,14 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(await cdp.evaluate("document.getElementById('p2-heading').textContent"), /脏 STL/);
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-nozzle .p2-figure').length")) >= 3, "P2 nozzle anchor must render");
 
+    // P3 panel renders: surrogate gate figures, inverse case rows, field families.
+    assert.match(await cdp.evaluate("document.getElementById('p3-heading').textContent"), /代理|逆向/);
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p3-surrogate .p2-figure').length")) >= 3, "P3 surrogate figures must render");
+    const p3Rows = await cdp.evaluate("document.querySelectorAll('#p3-inverse-body tr').length");
+    assert.ok(p3Rows >= 6, `P3 inverse table must show >= 6 cases, saw ${p3Rows}`);
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#p3-field-body tr').length"), 4, "P3 field surrogate must show four families");
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p3-acquisition-body tr').length")) >= 8, "P3 discrete OEM acquisition table must render");
+
     // Switch to English through the real toggle button.
     await cdp.evaluate("document.getElementById('locale-en').click()");
     await new Promise((r) => setTimeout(r, 120));
@@ -175,6 +183,12 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     // P2 panel also re-renders in English.
     assert.match(await cdp.evaluate("document.getElementById('p2-heading').textContent"), /dirty STL/i);
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length")) >= 10, "P2 table must survive the locale switch");
+
+    // P3 panel also re-renders in English.
+    assert.match(await cdp.evaluate("document.getElementById('p3-heading').textContent"), /surrogate|inverse/i);
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#p3-field-body tr').length"), 4, "P3 field table must survive the locale switch");
+    assert.equal(await cdp.evaluate("document.querySelector('#p3-field-body tr td').textContent"), "Straight", "P3 family label must be localized");
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p3-acquisition-body tr').length")) >= 8, "P3 acquisition table must survive the locale switch");
 
     // Persisted to localStorage.
     assert.equal(await cdp.evaluate("localStorage.getItem('flowline.locale')"), "en");

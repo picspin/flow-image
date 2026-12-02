@@ -76,3 +76,32 @@ test("P2 pipeline strings exist in both locales and keep the placeholder warning
     }
   }
 });
+
+test("P3 surrogate/inverse/calibration strings exist in both locales and keep the placeholder warning", () => {
+  for (const locale of LOCALES) {
+    assert.match(DICTIONARY[locale]["p3.placeholder"], /示意|illustrative/i);
+    assert.match(DICTIONARY[locale]["p3.boundary"], /3D CFD/);
+    for (const key of [
+      "p3.kicker", "p3.heading", "p3.lede", "p3.surrogateHeading", "p3.gatePeakErr", "p3.gateInference",
+      "p3.inverseHeading", "p3.inverseHitRate", "p3.inverseIodineSaving", "p3.calibrationHeading",
+      "p3.calibratedErr", "p3.uncalibratedErr", "p3.fieldHeading", "p3.routeFno", "p3.routeRegression",
+      "p3.caseFeasible", "p3.caseInfeasible", "p3.colFamily", "p3.colHybridErr"
+    ]) {
+      assert.equal(typeof DICTIONARY[locale][key], "string");
+      assert.ok(DICTIONARY[locale][key].length > 0, `${locale}.${key} is empty`);
+    }
+    for (const family of ["straight", "bifurcation", "stenosis", "aneurysm"]) {
+      assert.ok(DICTIONARY[locale][`p3.family.${family}`].length > 0, `${locale}.p3.family.${family} is empty`);
+    }
+  }
+});
+
+test("P3 discrete OEM acquisition strings exist in both locales", () => {
+  for (const locale of LOCALES) {
+    assert.match(DICTIONARY[locale]["p3.acquisitionLede"], /离散|discrete/i);
+    for (const key of ["p3.acquisitionHeading", "p3.acqProspective", "p3.acqAxial", "p3.acqDelta", "p3.colProtocol", "p3.colAcqMode", "p3.colHuFactor"]) {
+      assert.equal(typeof DICTIONARY[locale][key], "string");
+      assert.ok(DICTIONARY[locale][key].length > 0, `${locale}.${key} is empty`);
+    }
+  }
+});

@@ -4,6 +4,7 @@ import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
 import { localMixingToHu } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput, generateCaseLibrary, validateCaseRecord } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
+import { buildP3Report } from "../shared/p3-pipeline.mjs";
 
 // --- 0D-only smoke (P0 regression) -------------------------------------------------
 const base = createDefaultInput();
@@ -70,4 +71,34 @@ const p2a = buildP2Report({ geometry: "stenosis_75" });
 const p2b = buildP2Report({ geometry: "stenosis_75" });
 assert.equal(JSON.stringify(p2a), JSON.stringify(p2b), "P2 report must be deterministic");
 
-console.log(`E2E smoke PASS: 0D (CCTA+CTPA) + P1 chain (local mixing + 4-condition HU) + cross-vendor demo + case library (${library.length} records) + P2 (STL cleaning ${p2a.regression.successes}/${p2a.regression.caseCount}, variable property, pulsatile, nozzle anchor).`);
+// --- P3 end-to-end: surrogate gate + inverse optimization + calibration + 3D field surrogate --
+const p3 = buildP3Report();
+assert.equal(p3.metadata.calibrationStatus, "illustrative_placeholder", "P3: calibration must stay a placeholder");
+// Surrogate gate: TEC peak error <= 10%, inference < 100 ms.
+assert.ok(p3.surrogate.heldOut.maxPeakRelErr <= 0.10, `P3: surrogate peak error ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% exceeds gate`);
+assert.ok(p3.surrogate.inferenceMs < 100, `P3: inference ${p3.surrogate.inferenceMs} ms exceeds gate`);
+// Inverse optimization: standard case set within 20 rounds, quantifiable iodine saving.
+assert.ok(p3.inverse.standardCaseSet.hitRate >= 0.8, `P3: inverse hit rate ${p3.inverse.standardCaseSet.hitRate} below gate`);
+assert.ok(p3.inverse.standardCaseSet.maxRoundsUsed <= 20, `P3: inverse used ${p3.inverse.standardCaseSet.maxRoundsUsed} rounds`);
+assert.ok(p3.inverse.standardCaseSet.iodineSavingFraction > 0, "P3: iodine saving must be quantifiable");
+assert.ok(p3.inverse.solutions.some((s) => s.feasible && s.prediction.ci), "P3: a feasible solution must carry a CI");
+assert.ok(p3.inverse.solutions.some((s) => !s.feasible && s.reason), "P3: an infeasible target must carry a reason");
+// Test-bolus calibration: calibrated prediction beats the uncalibrated baseline.
+assert.ok(p3.calibration.fit.ok, "P3: test-bolus fit must succeed");
+assert.ok(p3.calibration.prediction.calibrated.peakTimeErrS <= p3.calibration.prediction.uncalibrated.peakTimeErrS, "P3: calibration must not worsen peak-time error");
+// 3D field surrogate: FNO + residual U-Net across the four ideal families.
+assert.equal(p3.fieldSurrogate.families.length, 4, "P3: four geometry families");
+assert.equal(p3.fieldSurrogate.metadata.route, "FNO_plus_residual_unet");
+for (const family of p3.fieldSurrogate.families) assert.ok(family.hybridMaxErr <= family.fnoMaxErr + 1e-9, `P3/${family.family}: residual U-Net must not worsen the field`);
+// Discrete OEM acquisition protocols: acquisition mode is a discrete factor that shifts HU.
+assert.ok(p3.acquisition.protocols.length >= 8, "P3: discrete OEM protocol set missing");
+assert.ok(p3.acquisition.protocols.every((p) => ["pcct", "eid"].includes(p.oemClass)), "P3: protocols must be PCCT or EID-CT");
+assert.ok(p3.acquisition.protocols.some((p) => p.acquisitionMode === "dual_source_high_pitch_prospective"), "P3: dual-source prospective mode missing");
+assert.ok(p3.acquisition.protocols.some((p) => p.acquisitionMode === "wide_detector_one_beat_axial"), "P3: wide-detector one-beat mode missing");
+assert.ok(p3.acquisition.modeContrast.peakHuRatio > 1, "P3: R-R acquisition mode must change peak HU");
+
+const p3a = buildP3Report();
+const p3b = buildP3Report();
+assert.equal(JSON.stringify(p3a), JSON.stringify(p3b), "P3 report must be deterministic");
+
+console.log(`E2E smoke PASS: 0D (CCTA+CTPA) + P1 chain (local mixing + 4-condition HU) + cross-vendor demo + case library (${library.length} records) + P2 (STL cleaning ${p2a.regression.successes}/${p2a.regression.caseCount}, variable property, pulsatile, nozzle anchor) + P3 (surrogate peak err ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}%, inference ${p3.surrogate.inferenceMs.toFixed(3)} ms, inverse hit ${(p3.inverse.standardCaseSet.hitRate * 100).toFixed(0)}% in <=${p3.inverse.standardCaseSet.maxRoundsUsed} rounds, calibration, FNO+U-Net field surrogate, ${p3.acquisition.protocols.length} discrete OEM protocols).`);

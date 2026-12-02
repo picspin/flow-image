@@ -2,7 +2,7 @@ import {
   CATHETERS, CONTRAST_AGENTS, EVALUATION_CONDITIONS, IMAGING_CONDITIONS,
   createDefaultInput, estimateCoLMin, optimizeProtocol, simulate
 } from "../shared/zero-d.mjs";
-import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
+import { CROSS_VENDOR_DEMO_CONDITION_IDS, listCtTypes, listSpectrumOptions, resolveImagingConditionId } from "../shared/imaging.mjs";
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
@@ -37,11 +37,27 @@ const runnableAgents = Object.entries(CONTRAST_AGENTS).filter(([, agent]) => age
 // Agent and imaging option labels come from the shared engine (product names and
 // detector/energy identifiers), so they are language-neutral and are built once.
 // Rebuilding them per locale would reset the user's current selection.
+function selectedImagingId() {
+  return resolveImagingConditionId($("ct-type").value, Number($("tube-voltage").value));
+}
+function populateTubeVoltages({ preserve = true } = {}) {
+  const options = listSpectrumOptions($("ct-type").value);
+  const previous = preserve ? $("tube-voltage").value : "";
+  setOptions("tube-voltage", options.map((option) => [String(option.value), option.label]));
+  $("tube-voltage").value = options.some((option) => String(option.value) === previous) ? previous : String(options[0].value);
+}
+function setImagingSelection(imagingId) {
+  const imaging = IMAGING_CONDITIONS[imagingId];
+  if (!imaging) return;
+  $("ct-type").value = imaging.ctType;
+  populateTubeVoltages({ preserve: false });
+  $("tube-voltage").value = String(imaging.tubeVoltage);
+}
 function initOptionLists() {
   setOptions("agent", runnableAgents.map(([id, agent]) => [id, agent.name]));
-  setOptions("imaging", Object.values(IMAGING_CONDITIONS).map((item) => [item.id, item.label]));
+  setOptions("ct-type", listCtTypes().map((type) => [type.id, type.label]));
+  setImagingSelection(defaults.imagingId);
   $("agent").value = defaults.agentId;
-  $("imaging").value = defaults.imagingId;
   // P1 cross-vendor demo: geometry labels are localized, so this list is rebuilt
   // on locale change (see applyStaticText). Option values stay language-neutral.
   setOptions("p1-geometry", [["", t("p1.geometryNone")], ...Object.values(GEOMETRIES).map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
@@ -79,7 +95,7 @@ function readInput() {
     heartRateBpm: 70, coSource, measuredCoLMin: coSource === "estimated_from_demographics" ? null : number("co"), cbvBasis: $("cbv-basis").value
   };
   return {
-    scenario, evaluationId: scenario, imagingId: $("imaging").value, agentId: $("agent").value,
+    scenario, evaluationId: scenario, imagingId: selectedImagingId(), agentId: $("agent").value,
     temperatureC: number("temperature"), rateMlS: number("rate"), contrastVolumeMl: number("contrast-volume"),
     salineVolumeMl: number("saline-volume"), catheter: CATHETERS[$("catheter").value], patient, durationS: 65, timestepS: 0.25
   };
@@ -104,8 +120,8 @@ function updateControls(input) {
 
   const agent = CONTRAST_AGENTS[input.agentId];
   const imaging = IMAGING_CONDITIONS[input.imagingId];
-  $("calibration-note").textContent = t("calibration.note", { hu: imaging.huPerMgIMl, penalty: imaging.noisePenalty, cnr: imaging.cnrReferenceMin });
-  $("property-strip").innerHTML = `<span>μ @ ${input.temperatureC}°C: ${propertyAt(agent.viscosityMpaS, input.temperatureC).toFixed(2)} mPa·s</span><span>ρ @ ${input.temperatureC}°C: ${propertyAt(agent.densityGml, input.temperatureC).toFixed(3)} g/mL</span><span>${agent.region}</span><span>${agent.sourceStatus.replace("_", " ")}</span>`;
+  $("calibration-note").textContent = t("calibration.note", { hu: imaging.huPerMgIMl, penalty: imaging.noisePenalty, cnr: imaging.cnrReferenceMin, status: t(`calibration.status.${imaging.calibrationStatus}`), version: imaging.calibrationVersion, date: imaging.calibrationDate });
+  $("property-strip").innerHTML = `<span>${t("property.stripViscosity", { temperature: input.temperatureC, value: propertyAt(agent.viscosityMpaS, input.temperatureC).toFixed(2) })}</span><span>${t("property.stripDensity", { temperature: input.temperatureC, value: propertyAt(agent.densityGml, input.temperatureC).toFixed(3) })}</span><span>${agent.region}</span><span>${agent.sourceStatus.replace("_", " ")}</span>`;
 }
 
 function drawChart(result) {
@@ -122,18 +138,18 @@ function drawChart(result) {
 
   for (let tick = 0; tick <= maxY; tick += 100) { add("line", { x1: L, x2: W - R, y1: y(tick), y2: y(tick), class: "grid" }); add("text", { x: L - 10, y: y(tick) + 3.5, "text-anchor": "end" }, String(tick)); }
   for (let tick = 0; tick <= duration; tick += 10) { add("line", { x1: x(tick), x2: x(tick), y1: T, y2: H - B, class: "grid", opacity: ".55" }); add("text", { x: x(tick), y: H - 18, "text-anchor": "middle" }, t("chart.tickSeconds", { value: tick })); }
-  add("line", { x1: L, x2: W - R, y1: y(result.metrics.targetHu), y2: y(result.metrics.targetHu), stroke: "#d58a2d", "stroke-width": "1.25", "stroke-dasharray": "5 5" });
-  add("text", { x: W - R, y: y(result.metrics.targetHu) - 5, "text-anchor": "end", fill: "#a56619" }, t("chart.targetLabel", { value: result.metrics.targetHu }));
+  add("line", { x1: L, x2: W - R, y1: y(result.metrics.targetHu), y2: y(result.metrics.targetHu), stroke: "var(--amber)", "stroke-width": "1.25", "stroke-dasharray": "5 5" });
+  add("text", { x: W - R, y: y(result.metrics.targetHu) - 5, "text-anchor": "end", fill: "var(--amber)" }, t("chart.targetLabel", { value: result.metrics.targetHu }));
   add("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, class: "axis" }); add("line", { x1: L, x2: L, y1: T, y2: H - B, class: "axis" });
   add("text", { x: 15, y: T + h / 2, transform: `rotate(-90 15 ${T + h / 2})`, "text-anchor": "middle" }, t("chart.axisY"));
 
   const path = (values) => values.map((v, i) => `${i ? "L" : "M"}${x(result.points[i].tS).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
-  add("path", { d: path(aortaHu), fill: "none", stroke: "#8d9c99", "stroke-width": "2" });
+  add("path", { d: path(aortaHu), fill: "none", stroke: "var(--slate-9)", "stroke-width": "2" });
   const roiPath = path(roi);
-  add("path", { d: `${roiPath} L${x(duration)},${y(0)} L${x(0)},${y(0)} Z`, fill: "#087c73", opacity: ".1" });
-  add("path", { d: roiPath, fill: "none", stroke: "#087c73", "stroke-width": "3", "stroke-linejoin": "round" });
-  add("circle", { cx: x(result.metrics.peakTimeS), cy: y(result.metrics.peakHu), r: 4, fill: "#087c73" });
-  add("text", { x: Math.min(x(result.metrics.peakTimeS) + 8, W - 135), y: y(result.metrics.peakHu) - 9, fill: "#087c73", "font-weight": "500" }, t("chart.peakLabel", { hu: formatted(result.metrics.peakHu), time: formatted(result.metrics.peakTimeS) }));
+  add("path", { d: `${roiPath} L${x(duration)},${y(0)} L${x(0)},${y(0)} Z`, fill: "var(--teal)", opacity: ".1" });
+  add("path", { d: roiPath, fill: "none", stroke: "var(--teal)", "stroke-width": "3", "stroke-linejoin": "round" });
+  add("circle", { cx: x(result.metrics.peakTimeS), cy: y(result.metrics.peakHu), r: 4, fill: "var(--teal)" });
+  add("text", { x: Math.min(x(result.metrics.peakTimeS) + 8, W - 135), y: y(result.metrics.peakHu) - 9, fill: "var(--teal)", "font-weight": "500" }, t("chart.peakLabel", { hu: formatted(result.metrics.peakHu), time: formatted(result.metrics.peakTimeS) }));
   $("roi-label").textContent = result.metadata.evaluation.label;
 }
 
@@ -179,7 +195,7 @@ function refresh() {
   renderP3Panel();
 }
 
-const DEMO_COLORS = { eid_120: "#8d9c99", eid_80: "#c2643b", pcct_cdte_70: "#087c73", pcct_deep_silicon_70: "#5a54a8" };
+const DEMO_COLORS = { eid_wide_detector_120: "var(--accent)", eid_wide_detector_80: "var(--amber)", pcct_cdte_70: "var(--teal)", pcct_deep_silicon_70: "var(--violet)" };
 
 // P1 core deliverable: one fixed protocol + patient -> one concentration curve ->
 // four HU curves (EID 120, EID 80, PCCT CdTe 70 keV, PCCT deep-silicon 70 keV).
@@ -202,7 +218,7 @@ function renderCrossVendorDemo() {
   add("text", { x: 15, y: T + h / 2, transform: `rotate(-90 15 ${T + h / 2})`, "text-anchor": "middle" }, t("p1.axisY"));
 
   for (const entry of curves) {
-    const color = DEMO_COLORS[entry.imagingId] ?? "#333";
+    const color = DEMO_COLORS[entry.imagingId] ?? "var(--slate-12)";
     const d = entry.curve.map((p, i) => `${i ? "L" : "M"}${x(p.tS).toFixed(2)},${y(p.hu).toFixed(2)}`).join(" ");
     add("path", { d, fill: "none", stroke: color, "stroke-width": "2.5", "stroke-linejoin": "round" });
     add("circle", { cx: x(entry.peakTimeS), cy: y(entry.peakHu), r: 3.5, fill: color });
@@ -210,10 +226,10 @@ function renderCrossVendorDemo() {
   // Inline legend labels are also in the shared locale dictionary.
   let legendX = L;
   for (const entry of curves) {
-    const color = DEMO_COLORS[entry.imagingId] ?? "#333";
+    const color = DEMO_COLORS[entry.imagingId] ?? "var(--slate-12)";
     const labelText = t(`p1.condition.${entry.imagingId}`);
     add("line", { x1: legendX, x2: legendX + 20, y1: T + 8, y2: T + 8, stroke: color, "stroke-width": "3" });
-    add("text", { x: legendX + 25, y: T + 12, fill: "#3a4a48" }, labelText);
+    add("text", { x: legendX + 25, y: T + 12, fill: "var(--slate-11)" }, labelText);
     legendX += 34 + labelText.length * 8.2;
   }
 
@@ -221,7 +237,7 @@ function renderCrossVendorDemo() {
   $("p1-stage").textContent = geometry ? t("p1.stageMixed", { geometry: geoLabel }) : t("p1.stage0d");
 
   $("p1-table-body").innerHTML = demo.table.map((row) => `<tr>
-    <td><span class="swatch" style="background:${DEMO_COLORS[row.imagingId] ?? "#333"}"></span>${t(`p1.condition.${row.imagingId}`)}</td>
+    <td><span class="swatch" style="background:${DEMO_COLORS[row.imagingId] ?? "var(--slate-12)"}"></span>${t(`p1.condition.${row.imagingId}`)}</td>
     <td>${formatted(row.huPerMgIMl, 0)}</td>
     <td>${formatted(row.peakHu)}</td>
     <td>${formatted(row.peakTimeS)}</td>
@@ -243,7 +259,7 @@ function renderP2Panel() {
     figure(t("p2.successRate"), `${(report.regression.successRate * 100).toFixed(0)}%`),
     figure(t("p2.caseCount"), `${report.regression.successes}/${report.regression.caseCount}`),
     figure(t("p2.negativeVolume"), String(report.cleaning.receipt.negativeVolumeCount)),
-    figure("tri", String(report.cleaning.receipt.triangleCount))
+    figure(t("p2.triangles"), String(report.cleaning.receipt.triangleCount))
   ].join("");
   $("p2-regression-body").innerHTML = report.regression.cases.map((c) => `<tr>
     <td>${c.id}</td><td>${c.defect}</td>
@@ -283,9 +299,9 @@ function renderP3Panel() {
   try { report = buildP3Report(); } catch { return; }
 
   $("p3-surrogate").innerHTML = [
-    figure(t("p3.gatePeakErr"), `${(report.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% · ${t("p3.gatePeakLimit")}`),
+    figure(t("p3.gatePeakErr"), `${(report.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% ${t("p3.gatePeakLimit")}`),
     figure(t("p3.peakErrMean"), `${(report.surrogate.heldOut.meanPeakRelErr * 100).toFixed(2)}%`),
-    figure(t("p3.gateInference"), `${report.surrogate.inferenceMs.toFixed(3)} ms · ${t("p3.gateInferenceLimit")}`),
+    figure(t("p3.gateInference"), `${report.surrogate.inferenceMs.toFixed(3)} ms ${t("p3.gateInferenceLimit")}`),
     figure(t("p3.trainingCount"), String(report.surrogate.trainingCount)),
     figure(t("p3.routeRegression"), report.surrogate.route)
   ].join("");
@@ -339,7 +355,7 @@ function renderP3Panel() {
 }
 
 function applyInput(input) {
-  $("scenario").value = input.scenario; $("imaging").value = input.imagingId; $("agent").value = input.agentId;
+  $("scenario").value = input.scenario; setImagingSelection(input.imagingId); $("agent").value = input.agentId;
   $("temperature").value = input.temperatureC; $("rate").value = input.rateMlS; $("contrast-volume").value = input.contrastVolumeMl; $("saline-volume").value = input.salineVolumeMl;
   $("catheter").value = input.catheter.gauge; $("sex").value = input.patient.sex; $("height").value = input.patient.heightCm; $("weight").value = input.patient.weightKg; $("age").value = input.patient.ageY;
   $("co-source").value = input.patient.coSource; $("co").value = input.patient.measuredCoLMin ?? 5; $("cbv-basis").value = input.patient.cbvBasis; refresh();
@@ -351,6 +367,8 @@ function setLocale(next) {
   applyStaticText(); refresh();
 }
 
+$("ct-type").addEventListener("change", () => { populateTubeVoltages(); refresh(); });
+$("tube-voltage").addEventListener("change", refresh);
 $("controls").addEventListener("input", refresh);
 $("controls").addEventListener("change", refresh);
 $("p1-geometry").addEventListener("change", renderCrossVendorDemo);

@@ -13,7 +13,7 @@ test("the P3 report version is pinned and the report is deterministic", () => {
 
 test("the P3 report carries every deliverable and keeps the calibration placeholder", () => {
   const report = buildP3Report();
-  assert.equal(report.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(report.metadata.calibrationStatus, "partially_sourced");
   assert.equal(report.metadata.reportVersion, P3_REPORT_VERSION);
   // 1. surrogate
   assert.ok(report.surrogate.heldOut.maxPeakRelErr <= 0.10, `surrogate peak err ${report.surrogate.heldOut.maxPeakRelErr}`);
@@ -52,7 +52,7 @@ test("the P3 case library is schema-valid and deterministic", () => {
   assert.equal(JSON.stringify(a), JSON.stringify(b));
   assert.ok(a.length >= 4);
   for (const record of a) {
-    assert.equal(record.calibrationStatus, "illustrative_placeholder");
+    assert.equal(record.calibrationStatus, "partially_sourced");
     assert.ok(record.surrogatePeakMgMl > 0);
     assert.ok(record.inDomain === true || record.inDomain === false);
   }

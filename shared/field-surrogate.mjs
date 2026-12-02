@@ -19,9 +19,11 @@
  * squares against analytic reference fields, so the whole thing is reproducible
  * in CI without a GPU or a training corpus of real CFD fields.
  *
- * CALIBRATION WARNING: the reference fields are analytic ideal-geometry fields
- * standing in for 3D CFD output. Not a CFD solve, not validated.
+ * CALIBRATION WARNING: reference fields are analytic ideal-geometry fields
+ * standing in for 3D CFD output. They are not a CFD solve or local validation.
  */
+
+import { CALIBRATION_STATUS } from "./imaging.mjs";
 
 import { GEOMETRIES } from "./local-mixing.mjs";
 
@@ -245,7 +247,7 @@ export function hybridFieldSurrogate({ family = "stenosis", grid = FNO_CONFIG.gr
   return {
     metadata: {
       researchOnly: true, version: FIELD_SURROGATE_VERSION, family,
-      calibrationStatus: "illustrative_placeholder",
+      calibrationStatus: CALIBRATION_STATUS,
       route: "FNO_plus_residual_unet",
       config: { ...FNO_CONFIG },
       boundary: "Self-contained FNO operator learner on fixed ideal-geometry families, with a residual U-Net for spectral-bias mitigation. The reference fields stand in for 3D CFD output; the 3D CFD solve remains the second compute layer and is not run here."
@@ -273,7 +275,7 @@ export function fieldSurrogateReport() {
   return {
     metadata: {
       researchOnly: true, version: FIELD_SURROGATE_VERSION, deliverable: "p3_3d_field_surrogate",
-      calibrationStatus: "illustrative_placeholder",
+      calibrationStatus: CALIBRATION_STATUS,
       route: "FNO_plus_residual_unet",
       config: { ...FNO_CONFIG },
       boundary: "FNO operator learner + residual U-Net on the four fixed ideal-geometry families. Reference fields stand in for 3D CFD output; the 3D CFD solve is the second compute layer and is not run here."

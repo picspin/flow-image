@@ -12,13 +12,13 @@ import {
 import { SPECIES, computeLocalMixing, createSurrogateSeam } from "../shared/local-mixing.mjs";
 
 test("cross-vendor demo pins exactly the four required conditions", () => {
-  assert.deepEqual([...CROSS_VENDOR_DEMO_CONDITION_IDS], ["eid_120", "eid_80", "pcct_cdte_70", "pcct_deep_silicon_70"]);
+  assert.deepEqual([...CROSS_VENDOR_DEMO_CONDITION_IDS], ["eid_wide_detector_120", "eid_wide_detector_80", "pcct_cdte_70", "pcct_deep_silicon_70"]);
   for (const id of CROSS_VENDOR_DEMO_CONDITION_IDS) assert.ok(IMAGING_CONDITIONS[id], `missing condition ${id}`);
-  assert.ok(Object.keys(IMAGING_CONDITIONS).length >= 5, "P1 keeps the P0 conditions plus deep silicon");
+  assert.ok(Object.keys(IMAGING_CONDITIONS).length >= 7, "P1 keeps the separate EID CT types plus PCCT conditions");
 });
 
 test("virtual HU conversion is linear in local iodine concentration", () => {
-  const imaging = IMAGING_CONDITIONS.eid_120;
+  const imaging = IMAGING_CONDITIONS.eid_wide_detector_120;
   const one = concentrationToHu(1, imaging, { attenuation: 1 });
   const two = concentrationToHu(2, imaging, { attenuation: 1 });
   assert.ok(Math.abs(two - 2 * one) < 1e-12);
@@ -26,16 +26,19 @@ test("virtual HU conversion is linear in local iodine concentration", () => {
 });
 
 test("condition noise is derived from the noise penalty, not a fixed constant", () => {
-  assert.equal(conditionNoiseStd(IMAGING_CONDITIONS.eid_120), 25 * 1.0);
+  assert.equal(conditionNoiseStd(IMAGING_CONDITIONS.eid_wide_detector_120), 25 * 1.0);
   assert.equal(conditionNoiseStd(IMAGING_CONDITIONS.pcct_cdte_40), 52 * 2.25);
   assert.ok(conditionNoiseStd(IMAGING_CONDITIONS.pcct_cdte_40) > conditionNoiseStd(IMAGING_CONDITIONS.pcct_cdte_70));
 });
 
-test("every calibration record is explicitly an illustrative placeholder", () => {
-  assert.equal(CALIBRATION_STATUS, "illustrative_placeholder");
+test("calibration records distinguish sourced estimates from explicit placeholders", () => {
+  assert.equal(CALIBRATION_STATUS, "partially_sourced");
+  const statuses = new Set(Object.values(IMAGING_CONDITIONS).map((imaging) => imaging.calibrationStatus));
+  assert.ok(statuses.has("sourced_literature_estimate"));
+  assert.ok(statuses.has("illustrative_placeholder"));
   for (const imaging of Object.values(IMAGING_CONDITIONS)) {
-    assert.equal(imaging.calibrationStatus, CALIBRATION_STATUS);
-    assert.match(imaging.calibrationSource, /placeholder|illustrative/i);
+    assert.equal(imaging.validated, false, `${imaging.id}: sourced does not mean locally validated`);
+    assert.ok(imaging.calibrationSource.length > 0);
   }
 });
 
@@ -63,12 +66,12 @@ test("compareConditions yields one distinct HU curve per condition from one conc
   const peaks = comparison.map((entry) => entry.peakHu);
   assert.equal(new Set(peaks.map((p) => p.toFixed(6))).size, 4, "each condition must give a distinct peak");
   for (const entry of comparison) {
-    assert.equal(entry.calibrationStatus, CALIBRATION_STATUS);
+    assert.ok(["sourced_literature_estimate", "illustrative_placeholder"].includes(entry.calibrationStatus));
     assert.ok(entry.cnrProxyAtPeak > 0);
     assert.equal(entry.curve.length, shared.length);
   }
   const byId = Object.fromEntries(comparison.map((entry) => [entry.imagingId, entry]));
-  assert.ok(byId.eid_80.peakHu > byId.eid_120.peakHu, "80 kVp must enhance more than 120 kVp");
+  assert.ok(byId.eid_wide_detector_80.peakHu > byId.eid_wide_detector_120.peakHu, "80 kVp must enhance more than 120 kVp");
   assert.ok(byId.pcct_cdte_40 === undefined, "40 keV is not part of the four-curve demo");
 });
 

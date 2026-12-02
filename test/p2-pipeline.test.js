@@ -13,7 +13,7 @@ test("the P2 report version is pinned and the report is deterministic", () => {
 
 test("the P2 report carries every deliverable and keeps the calibration placeholder", () => {
   const report = buildP2Report();
-  assert.equal(report.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(report.metadata.calibrationStatus, "partially_sourced");
   assert.equal(report.bodydonor.ok, true);
   assert.equal(report.cleaning.receipt.negativeVolumeCount, 0);
   assert.ok(report.regression.successRate >= 0.9, `regression success rate ${report.regression.successRate}`);
@@ -53,7 +53,7 @@ test("the P2 case library is schema-valid and deterministic", () => {
   assert.equal(JSON.stringify(a), JSON.stringify(b));
   assert.equal(a.length, 6);
   for (const record of a) {
-    assert.equal(record.calibrationStatus, "illustrative_placeholder");
+    assert.equal(record.calibrationStatus, "partially_sourced");
     assert.equal(record.receipt.negativeVolumeCount, 0);
   }
 });

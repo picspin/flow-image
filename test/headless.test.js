@@ -131,8 +131,13 @@ test("headless render: locale toggle switches the UI to English and back", { tim
 
     // Snapshot selection + numbers before switching, to prove i18n changes text only.
     const zhAgent = await cdp.evaluate("document.getElementById('agent').value");
+    const zhCtType = await cdp.evaluate("document.getElementById('ct-type').value");
+    const zhTubeVoltage = await cdp.evaluate("document.getElementById('tube-voltage').value");
     const zhPeak = await cdp.evaluate("document.querySelector('.metric strong').textContent");
     assert.equal(zhAgent, "ultravist_370", "default agent must remain Ultravist 370");
+    assert.equal(zhCtType, "pcct_cdte", "default CT type must be CdTe PCCT");
+    assert.equal(zhTubeVoltage, "70", "tube voltage / energy must be a separate discrete selector");
+    assert.equal(await cdp.evaluate("document.getElementById('imaging')"), null, "the merged imaging selector must be removed");
 
     // P1 cross-vendor demo renders: four HU curves, four table rows, localized stage.
     assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-chart path').length"), 4, "P1 chart must draw four HU curves");
@@ -144,11 +149,11 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     // P2 panel renders: regression table rows, mesh-quality figures, nozzle anchor.
     const p2Rows = await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length");
     assert.ok(p2Rows >= 10, `P2 regression table must show >= 10 cases, saw ${p2Rows}`);
-    assert.match(await cdp.evaluate("document.getElementById('p2-heading').textContent"), /脏 STL/);
+    assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "网格与流动检查");
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-nozzle .p2-figure').length")) >= 3, "P2 nozzle anchor must render");
 
     // P3 panel renders: surrogate gate figures, inverse case rows, field families.
-    assert.match(await cdp.evaluate("document.getElementById('p3-heading').textContent"), /代理|逆向/);
+    assert.equal(await cdp.evaluate("document.getElementById('p3-heading').textContent"), "协议搜索与 Test Bolus 校准");
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p3-surrogate .p2-figure').length")) >= 3, "P3 surrogate figures must render");
     const p3Rows = await cdp.evaluate("document.querySelectorAll('#p3-inverse-body tr').length");
     assert.ok(p3Rows >= 6, `P3 inverse table must show >= 6 cases, saw ${p3Rows}`);
@@ -174,18 +179,20 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.equal(enPeak.replace(" HU", ""), zhPeak.replace(" HU", ""), "locale switch changed the peak value");
 
     // P1 demo also re-renders in English, and its geometry select is localized.
-    assert.equal(await cdp.evaluate("document.getElementById('p1-heading').textContent"), "One concentration curve, four imaging conditions");
+    assert.equal(await cdp.evaluate("document.getElementById('p1-heading').textContent"), "One concentration curve four imaging conditions");
     const enStage = await cdp.evaluate("document.getElementById('p1-stage').textContent");
     assert.match(enStage, /0D only/, `expected English 0D stage, saw: ${enStage}`);
     assert.equal(await cdp.evaluate("document.querySelector('#p1-geometry option').textContent"), "0D only (aortic-root inlet)");
     assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-table-body tr').length"), 4, "P1 table must survive the locale switch");
+    assert.equal(await cdp.evaluate("document.getElementById('ct-type').value"), zhCtType, "locale switch changed CT type");
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').value"), zhTubeVoltage, "locale switch changed tube voltage");
 
     // P2 panel also re-renders in English.
-    assert.match(await cdp.evaluate("document.getElementById('p2-heading').textContent"), /dirty STL/i);
+    assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "Mesh and flow checks");
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length")) >= 10, "P2 table must survive the locale switch");
 
     // P3 panel also re-renders in English.
-    assert.match(await cdp.evaluate("document.getElementById('p3-heading').textContent"), /surrogate|inverse/i);
+    assert.equal(await cdp.evaluate("document.getElementById('p3-heading').textContent"), "Protocol search and Test Bolus calibration");
     assert.equal(await cdp.evaluate("document.querySelectorAll('#p3-field-body tr').length"), 4, "P3 field table must survive the locale switch");
     assert.equal(await cdp.evaluate("document.querySelector('#p3-field-body tr td').textContent"), "Straight", "P3 family label must be localized");
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p3-acquisition-body tr').length")) >= 8, "P3 acquisition table must survive the locale switch");

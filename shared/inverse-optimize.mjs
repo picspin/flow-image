@@ -25,7 +25,7 @@
  */
 
 import { simulate, createDefaultInput, PRESSURE_LIMIT_PSI } from "./zero-d.mjs";
-import { getImagingCondition, getEvaluationCondition, patientAttenuationFactor } from "./imaging.mjs";
+import { CALIBRATION_STATUS, getImagingCondition, getEvaluationCondition, patientAttenuationFactor } from "./imaging.mjs";
 import { getDefaultSurrogate, featuresFromInput, surrogatePredict, SURROGATE_GATE } from "./surrogate.mjs";
 
 export const INVERSE_VERSION = "p3-inverse-v1";
@@ -42,7 +42,7 @@ export const DEFAULT_CONSTRAINTS = Object.freeze({
 });
 
 /** Scenario -> imaging condition used for both the forward model and the surrogate. */
-const SCENARIO_IMAGING = Object.freeze({ ccta: "eid_120", ctpa: "eid_120" });
+const SCENARIO_IMAGING = Object.freeze({ ccta: "eid_wide_detector_120", ctpa: "eid_wide_detector_120" });
 
 /**
  * Parse a structured objective. Prose (a string) is rejected: the design doc
@@ -61,7 +61,7 @@ export function parseObjective(objective) {
 }
 
 function huConversion({ scenario, weightKg }) {
-  const imaging = getImagingCondition(SCENARIO_IMAGING[scenario] ?? "eid_120");
+  const imaging = getImagingCondition(SCENARIO_IMAGING[scenario] ?? "eid_wide_detector_120");
   const attenuation = patientAttenuationFactor({ weightKg, detectorType: imaging.detectorType });
   return { imaging, attenuation, slopeHuPerMgI: imaging.huPerMgIMl };
 }
@@ -81,7 +81,7 @@ function buildInput(protocol, scenario, basePatient) {
   return {
     ...createDefaultInput(), ...protocol,
     scenario, evaluationId: scenario,
-    imagingId: SCENARIO_IMAGING[scenario] ?? "eid_120",
+    imagingId: SCENARIO_IMAGING[scenario] ?? "eid_wide_detector_120",
     patient: { ...basePatient }
   };
 }
@@ -268,7 +268,7 @@ export function buildInverseReport() {
   return {
     metadata: {
       researchOnly: true, version: INVERSE_VERSION, deliverable: "p3_inverse_optimization",
-      calibrationStatus: "illustrative_placeholder",
+      calibrationStatus: CALIBRATION_STATUS,
       boundary: "Inner search runs on the fast 0D surrogate; the outer recheck is the 0D forward model. The offline 3D CFD recheck is the second compute layer and is not run here. HU values are illustrative placeholders."
     },
     standardCaseSet: {

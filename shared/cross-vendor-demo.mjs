@@ -25,7 +25,7 @@ export const CASE_RECORD_SCHEMA_VERSION = "p1-case-v1";
 export function fixedDemoInput(overrides = {}) {
   return {
     ...createDefaultInput(),
-    scenario: "ccta", evaluationId: "ccta", imagingId: "eid_120",
+    scenario: "ccta", evaluationId: "ccta", imagingId: "eid_wide_detector_120",
     agentId: "ultravist_370", temperatureC: 37, rateMlS: 5,
     contrastVolumeMl: 60, salineVolumeMl: 30,
     patient: { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics", measuredCoLMin: null, cbvBasis: "LBW" },
@@ -91,7 +91,7 @@ export function validateCaseRecord(record) {
   if (!Array.isArray(record?.aif) || record.aif.length === 0) errors.push("missing aif");
   if (!Array.isArray(record?.tec) || record.tec.length === 0) errors.push("missing tec");
   if (!record?.huByCondition || typeof record.huByCondition !== "object") errors.push("missing huByCondition");
-  if (record?.calibrationStatus !== CALIBRATION_STATUS) errors.push("calibrationStatus must stay illustrative_placeholder");
+  if (record?.calibrationStatus !== CALIBRATION_STATUS) errors.push("calibrationStatus must match the registry summary");
   for (const point of record?.aif ?? []) if (!Number.isFinite(point.tS) || !Number.isFinite(point.mgIml)) { errors.push("bad aif point"); break; }
   return { valid: errors.length === 0, errors };
 }

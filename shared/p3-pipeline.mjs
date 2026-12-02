@@ -13,8 +13,8 @@
  * The report states the boundary explicitly: the 0D regression surrogate and the
  * FNO field surrogate are CFD-distilled approximations, NOT the 3D CFD solve.
  *
- * CALIBRATION WARNING: every HU/field value here inherits the illustrative
- * placeholder calibration. Not validated.
+ * CALIBRATION WARNING: every HU/field value inherits the versioned calibration
+ * registry. It is partially sourced and has no local phantom validation.
  */
 
 import { getDefaultSurrogate } from "./surrogate.mjs";
@@ -25,6 +25,7 @@ import { acquisitionModeContrast, listScanProtocols, ACQUISITION_PROTOCOL_VERSIO
 import { fixedDemoInput } from "./cross-vendor-demo.mjs";
 import { featuresFromInput, surrogatePredict, SURROGATE_FEATURE_RANGES } from "./surrogate.mjs";
 import { simulate } from "./zero-d.mjs";
+import { CALIBRATION_STATUS } from "./imaging.mjs";
 
 export const P3_REPORT_VERSION = "p3-pipeline-v1";
 
@@ -42,13 +43,13 @@ export function buildP3Report() {
   return {
     metadata: {
       researchOnly: true, reportVersion: P3_REPORT_VERSION, deliverable: "p3_surrogate_inverse_calibration",
-      calibrationStatus: "illustrative_placeholder",
+      calibrationStatus: CALIBRATION_STATUS,
       surrogateVersion: surrogate.report.version,
       inverseVersion: INVERSE_VERSION,
       calibrationVersion: TEST_BOLUS_VERSION,
       fieldSurrogateVersion: FIELD_SURROGATE_VERSION,
       acquisitionProtocolVersion: ACQUISITION_PROTOCOL_VERSION,
-      boundary: "Online surrogate (0D regression) and 3D field surrogate (FNO + residual U-Net) are CFD-distilled approximations. The 3D CFD solve remains the second compute layer and is not run here. HU values are illustrative placeholders. The imaging condition is a discrete OEM scan protocol (acquisition mode included); it is not a continuous kVp axis."
+      boundary: "Online surrogate (0D regression) and 3D field surrogate (FNO + residual U-Net) are CFD-distilled approximations. The 3D CFD solve remains the second compute layer and is not run here. HU values use a partially sourced registry and are not locally validated. The imaging condition is a discrete OEM scan protocol with acquisition mode included. It is not a continuous kVp axis."
     },
     surrogate: {
       route: surrogate.report.route,
@@ -120,7 +121,7 @@ export function generateP3CaseLibrary() {
     const features = featuresFromInput(input);
     const prediction = surrogatePredict(surrogate, features);
     return {
-      schemaVersion: P3_REPORT_VERSION, caseId: testCase.id, calibrationStatus: "illustrative_placeholder",
+      schemaVersion: P3_REPORT_VERSION, caseId: testCase.id, calibrationStatus: CALIBRATION_STATUS,
       scenario: testCase.scenario, features,
       featureNames: [...surrogate.report.featureNames],
       surrogatePeakMgMl: prediction.peakMgMl,

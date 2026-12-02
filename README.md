@@ -28,13 +28,17 @@ There are no third-party runtime dependencies.
 - `ImagingCondition` carries HU calibration, noise penalty, CNR reference, and patient attenuation interface; display WW/WL is separate under `EvaluationCondition`.
 - The contrast agent catalog has EU-primary values and preserves unverified cells as `null`. The Web selector omits any agent whose density cannot be calculated without inventing a value.
 - Bilingual UI (Chinese default, English toggle) driven entirely by `shared/i18n.mjs`; the choice persists in `localStorage`. Both locales define an identical key set, enforced by a missing-key test.
-- The imaging condition is a **discrete OEM scan protocol** (PCCT and EID-CT variants at fixed 120 / 80, with the acquisition R-R mode as a discrete factor) — never a tunable tube-voltage slider. The online surrogate is a lightweight, interpretable regression (not an operator learner); the 3D field surrogate (FNO + residual U-Net) is only used when a field is needed, and always labels its applicability domain.
+- CT type is selected first, followed by a discrete tube-voltage or energy setting. EID-CT is represented as separate wide-detector and dual-source types. Acquisition R-R mode is a discrete factor in HU conversion and the surrogate input. There is no tube-voltage slider or continuous acquisition control.
+- `shared/calibration-registry.mjs` provides versioned calibration records with a source citation and date. PCCT-CdTe and EID conditions with sources are marked as literature/vendor-data estimates. Unsourced conditions remain explicit illustrative placeholders. No calibration record claims local phantom validation.
+- `shared/tec-reference-curves.mjs` archives published CCTA and CTPA bolus reference curves and tolerance budgets. Regression gates require peak time within 2 s and peak value within 15%. The online surrogate is a lightweight interpretable regression; the 3D field surrogate is used only when a field is needed and labels its applicability domain.
 - `miniprogram/` is a deliberately non-blocking scaffold that imports `shared/zero-d.mjs` and `shared/i18n.mjs`, the same engine and dictionary used by the Web app. It has no AppID, account, networking, or data persistence.
 
 ## Architecture
 
 - `shared/zero-d.mjs` — platform-neutral physics and data contracts.
-- `shared/imaging.mjs` — conditioned virtual-HU registry (P1).
+- `shared/calibration-registry.mjs` — versioned sourced and placeholder HU calibration records.
+- `shared/imaging.mjs` — conditioned virtual-HU registry and CT type → discrete energy hierarchy.
+- `shared/tec-reference-curves.mjs` — published CCTA/CTPA reference curves and regression tolerances.
 - `shared/local-mixing.mjs` — P1 0D→3D local-mixing stage and reserved surrogate seam.
 - `shared/cross-vendor-demo.mjs` — P1 cross-vendor four-curve demo and case library.
 - `shared/stl-io.mjs`, `shared/stl-cleaning.mjs`, `shared/mesh-quality.mjs` — P2 STL cleaning + contract C.
@@ -48,9 +52,9 @@ There are no third-party runtime dependencies.
 - `shared/i18n.mjs` — shared zh/en dictionary and translator.
 - `web/` — local interactive Web UI.
 - `miniprogram/` — WeChat Mini Program shell/adaptor only.
-- `test/` — anchor, property, differential, i18n, P1/P2/P3, and headless render tests.
+- `test/` — anchor, property, differential, i18n, calibration, imaging-remodel, published-TEC regression, P1/P2/P3, and headless render tests.
 - `docs/verification.md` — verify-loop, gate isolation, and diff-triggered checklist.
 
 ## Calibration and physics limitations
 
-The UI's HU calibration values are explicitly illustrative placeholders; they must be replaced with versioned phantom/literature calibration before external use. The 0D model is a transparent research approximation. It does not establish clinical accuracy, predict an individual patient, or replace injector, radiology, or clinical judgment.
+The HU registry is partially sourced: literature/vendor-data estimates are traceable but not locally phantom-validated, while unsourced conditions remain explicit illustrative placeholders. It must be replaced or locally validated before external research-validation or clinical claims. The 0D model is a transparent research approximation. It does not establish clinical accuracy, predict an individual patient, or replace injector, radiology, or clinical judgment.

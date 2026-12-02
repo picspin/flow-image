@@ -27,9 +27,11 @@
  * feature range is flagged low-confidence (`inDomain: false`) and never silently
  * extrapolated.
  *
- * CALIBRATION WARNING: the training targets come from the 0D engine, which
- * carries illustrative placeholder HU calibration. Not validated.
+ * CALIBRATION WARNING: the 0D targets use the versioned registry, which is
+ * partially sourced and partially illustrative. No record is locally validated.
  */
+
+import { CALIBRATION_STATUS } from "./imaging.mjs";
 
 import { simulate, createDefaultInput, leanBodyWeightKg } from "./zero-d.mjs";
 
@@ -339,7 +341,7 @@ export function getDefaultSurrogate() {
     const features = featuresFromInput(createDefaultInput());
     cachedReport = {
       version: SURROGATE_VERSION, route: SURROGATE_ROUTE,
-      calibrationStatus: "illustrative_placeholder",
+      calibrationStatus: CALIBRATION_STATUS,
       featureNames: [...SURROGATE_FEATURE_NAMES],
       trainingCount: cachedModel.trainingCount,
       heldOut: { maxPeakRelErr: heldOut.maxPeakRelErr, meanPeakRelErr: heldOut.meanPeakRelErr, withinGate: heldOut.withinGate },

@@ -63,7 +63,7 @@ test("the hybrid field surrogate is deterministic and its report pins the bounda
   const b = hybridFieldSurrogate({ family: "aneurysm" });
   assert.equal(JSON.stringify(a), JSON.stringify(b));
   assert.equal(a.metadata.version, FIELD_SURROGATE_VERSION);
-  assert.equal(a.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(a.metadata.calibrationStatus, "partially_sourced");
   assert.equal(a.metadata.route, "FNO_plus_residual_unet");
   assert.match(a.metadata.boundary, /3D CFD/i);
 });

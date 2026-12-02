@@ -36,7 +36,7 @@ test("the calibrated twin predicts the main bolus better than the uncalibrated b
 test("the calibration report carries parameters, residuals, and the uncertainty note", () => {
   const report = calibrationReport();
   assert.equal(report.metadata.version, TEST_BOLUS_VERSION);
-  assert.equal(report.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(report.metadata.calibrationStatus, "partially_sourced");
   assert.ok(report.fit.parameters);
   assert.ok(report.prediction.calibrated);
   assert.ok(report.prediction.uncalibrated);

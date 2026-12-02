@@ -17,18 +17,20 @@
  * placeholder calibration, standing in for a published literature curve. Not validated.
  */
 
+import { CALIBRATION_STATUS } from "./imaging.mjs";
+
 import { simulate, createDefaultInput, leanBodyWeightKg } from "./zero-d.mjs";
 
 export const TEST_BOLUS_VERSION = "p3-test-bolus-v1";
 
 /** Clinical test-bolus reference protocol (10-15 mL, per the design doc). */
 export const TEST_BOLUS_PROTOCOL = Object.freeze({
-  volumeMl: 12, rateMlS: 5, agentId: "ultravist_370", imagingId: "eid_120"
+  volumeMl: 12, rateMlS: 5, agentId: "ultravist_370", imagingId: "eid_wide_detector_120"
 });
 
 /** Main-bolus protocol the calibrated twin must predict. */
 export const MAIN_BOLUS_PROTOCOL = Object.freeze({
-  volumeMl: 60, rateMlS: 5, salineVolumeMl: 30, agentId: "ultravist_370", imagingId: "eid_120"
+  volumeMl: 60, rateMlS: 5, salineVolumeMl: 30, agentId: "ultravist_370", imagingId: "eid_wide_detector_120"
 });
 
 const EPSILON = 1e-9;
@@ -209,7 +211,7 @@ export function calibrationReport() {
   return {
     metadata: {
       researchOnly: true, version: TEST_BOLUS_VERSION, deliverable: "p3_test_bolus_calibration",
-      calibrationStatus: "illustrative_placeholder",
+      calibrationStatus: CALIBRATION_STATUS,
       boundary: "Reference curve is synthetic 0D output standing in for a published literature test-bolus curve. The fit recovers CO / central blood volume / dispersion. Not validated against clinical data."
     },
     testBolusProtocol: { ...TEST_BOLUS_PROTOCOL },

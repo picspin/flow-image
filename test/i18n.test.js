@@ -43,7 +43,7 @@ test("zh and en differ for representative chrome strings", () => {
 
 test("t interpolates parameters, keeps unknown placeholders, and rejects bad input", () => {
   assert.equal(t("en", "chart.tickSeconds", { value: 10 }), "10s");
-  assert.equal(t("zh", "phase.saline", { duration: 6 }), "盐水 · 6 s");
+  assert.equal(t("zh", "phase.saline", { duration: 6 }), "盐水 6 s");
   assert.equal(t("en", "chart.targetLabel", { value: 350 }), "350 HU target");
   assert.throws(() => t("en", "does.not.exist"), /Missing i18n key/);
   assert.throws(() => t("fr", "controls.heading"), /Unknown locale/);
@@ -52,14 +52,14 @@ test("t interpolates parameters, keeps unknown placeholders, and rejects bad inp
 test("research-only and calibration guard strings survive in both locales", () => {
   assert.match(DICTIONARY.zh["app.status"], /研究原型/);
   assert.match(DICTIONARY.en["app.status"], /not for clinical use/i);
-  assert.match(DICTIONARY.zh["calibration.note"], /示意占位/);
-  assert.match(DICTIONARY.en["calibration.note"], /illustrative placeholders/);
+  assert.match(DICTIONARY.zh["calibration.note"], /研究用估计/);
+  assert.match(DICTIONARY.en["calibration.note"], /Research estimate/i);
 });
 
 test("P1 cross-vendor demo strings exist in both locales", () => {
   for (const locale of LOCALES) {
     assert.match(DICTIONARY[locale]["p1.placeholder"], /示意|illustrative/i);
-    for (const condition of ["eid_120", "eid_80", "pcct_cdte_70", "pcct_deep_silicon_70"]) {
+    for (const condition of ["eid_wide_detector_120", "eid_wide_detector_80", "pcct_cdte_70", "pcct_deep_silicon_70"]) {
       assert.equal(typeof DICTIONARY[locale][`p1.condition.${condition}`], "string");
       assert.ok(DICTIONARY[locale][`p1.condition.${condition}`].length > 0);
     }
@@ -102,6 +102,14 @@ test("P3 discrete OEM acquisition strings exist in both locales", () => {
     for (const key of ["p3.acquisitionHeading", "p3.acqProspective", "p3.acqAxial", "p3.acqDelta", "p3.colProtocol", "p3.colAcqMode", "p3.colHuFactor"]) {
       assert.equal(typeof DICTIONARY[locale][key], "string");
       assert.ok(DICTIONARY[locale][key].length > 0, `${locale}.${key} is empty`);
+    }
+  }
+});
+
+test("clinical interface copy avoids comma and middle-dot separators", () => {
+  for (const locale of LOCALES) {
+    for (const [key, value] of Object.entries(DICTIONARY[locale])) {
+      assert.doesNotMatch(value, /[,，·]/, `${locale}.${key} contains a separator disallowed in UI copy`);
     }
   }
 });

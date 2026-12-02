@@ -73,7 +73,7 @@ test("the surrogate report pins the gate, the held-out result, and the boundary"
   const report = getDefaultSurrogate().report ?? null;
   assert.ok(report, "the default surrogate must carry a report");
   assert.equal(report.version, SURROGATE_VERSION);
-  assert.equal(report.calibrationStatus, "illustrative_placeholder");
+  assert.equal(report.calibrationStatus, "partially_sourced");
   assert.ok(report.heldOut.maxPeakRelErr <= SURROGATE_GATE.maxPeakRelErr);
   assert.match(report.boundary, /CFD/i);
   assert.match(report.boundary, /second compute layer/i);

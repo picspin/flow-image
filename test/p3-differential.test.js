@@ -19,7 +19,7 @@ test("P3 does not disturb the frozen 0D baseline (P1/P2 regression)", () => {
 
 test("P3 does not disturb the frozen P2 report numbers", () => {
   const report = buildP2Report({ geometry: "stenosis_75" });
-  assert.equal(report.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(report.metadata.calibrationStatus, "partially_sourced");
   assert.equal(report.regression.successRate, 1);
   assert.equal(report.regression.negativeVolumeTotal, 0);
   // Cross-vendor demo peaks are pinned (four distinct conditions, one curve).
@@ -43,7 +43,7 @@ test("differential: the surrogate approximates the 0D forward peak, and the forw
 test("differential: the 3D field surrogate is a distinct layer from the 0D surrogate and both stay labeled", () => {
   const zeroD = getDefaultSurrogate();
   assert.equal(zeroD.route, "regression");
-  assert.equal(zeroD.report.calibrationStatus, "illustrative_placeholder");
+  assert.equal(zeroD.report.calibrationStatus, "partially_sourced");
   // The 0D surrogate does not output 3D fields; that is the FNO/hybrid layer's job.
   const prediction = surrogatePredict(zeroD, featuresFromInput(fixedDemoInput()));
   assert.equal(prediction.field, undefined, "0D surrogate must not emit a 3D field");

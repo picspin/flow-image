@@ -90,7 +90,7 @@ test("compareProtocols returns one HU curve per discrete protocol with per-proto
   for (const row of rows) {
     assert.ok(row.peakHu > 0);
     assert.ok(row.acquisitionMode && row.rLoopPattern);
-    assert.equal(row.calibrationStatus, "illustrative_placeholder");
+    assert.ok(["sourced_literature_estimate", "illustrative_placeholder"].includes(row.calibrationStatus));
   }
 });
 

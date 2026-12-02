@@ -66,7 +66,7 @@ test("the inverse report is deterministic and carries the confidence/infeasible 
   const b = buildInverseReport();
   assert.equal(JSON.stringify(a), JSON.stringify(b));
   assert.equal(a.metadata.version, INVERSE_VERSION);
-  assert.equal(a.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(a.metadata.calibrationStatus, "partially_sourced");
   assert.ok(a.standardCaseSet.caseCount >= 6);
   assert.ok(Array.isArray(a.solutions) && a.solutions.length > 0);
   for (const solution of a.solutions) {

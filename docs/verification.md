@@ -1,5 +1,14 @@
 # P0 verification framework
 
+## Versioned calibration, published TEC gates, imaging remodel, and UI pass
+
+This round added three red-first suites before implementation: `test/calibration-records.test.js`, `test/imaging-remodel.test.js`, and `test/tec-regression.test.js`. They initially failed for the absent registry and missing remodel APIs; the first published CTPA curve representation also failed the peak and shape checks. The implementation now archives seven frozen calibration records under `shared/calibration-registry.mjs`: five sourced literature/vendor-data estimates and two explicit illustrative placeholders. Every record carries an ID, version, source citation, and date; every record has `validated: false`.
+
+`shared/tec-reference-curves.mjs` archives one CCTA and one CTPA published bolus curve with citations and digitization uncertainty. `test: p4` enforces the design P0 limits: peak time ≤2.0 s and peak value error ≤15%, with a curve-shape NRMSE budget of 0.30. Negative shifted-curve checks prove the gate fails when it should.
+
+The imaging model exposes CT type before a discrete tube-voltage/energy option. `eid_wide_detector` and `eid_dual_source` are distinct CT types, and acquisition mode remains a named categorical HU/surrogate factor rather than a continuous UI control. The UI was revised with Radix color tokens, 0.5px rules, restrained radii, no card shadows, reduced copy, and no comma or middle-dot separators in locale strings. Fresh screenshots: `docs/p4-web-zh.png` and `docs/p4-web-en.png`.
+
+
 ## Gate isolation
 
 The checks are deliberately separated so a UI failure cannot disguise a physics failure:
@@ -13,6 +22,7 @@ The checks are deliberately separated so a UI failure cannot disguise a physics 
 | P1 imaging/coupling | `npm run test:p1` | virtual-HU contract, local-mixing + surrogate seam, differential vs 0D-only, transport properties |
 | P2 cleaning/variable-property/pulsatile | `npm run test:p2` | mesh-quality receipt (contract C), STL cleaning pipeline, dirty-STL regression, variable-property transport, stratification, pulsatile differential, nozzle anchor, BodyDonor contract, P2 pipeline |
 | P3 surrogate/inverse/calibration | `npm run test:p3` | 0D regression surrogate (TEC peak ≤10%, inference <100 ms), inverse optimization (inner search + outer 0D recheck), Test Bolus calibration, FNO + residual U-Net 3D field surrogate, discrete OEM acquisition protocols, P3 pipeline |
+| Calibration, imaging, published TEC | `npm run test:p4` | versioned source/date records, explicit placeholders, CT type → discrete energy hierarchy, split EID types, categorical acquisition modes, CCTA/CTPA TEC reference gates |
 | Headless render | `npm run test:headless` | real Chrome: locale toggle switches UI to English and back (incl. the P1, P2, and P3 panels) |
 | End-to-end smoke | `npm run smoke` | CCTA and CTPA curve generation + pressure gate + P1 chain + cross-vendor demo + case library + P2 chain + P3 chain |
 | Full local gate | `npm run verify` | all above in sequence |
@@ -70,7 +80,7 @@ With the `stenosis_75` local-mixing geometry the same four curves are attenuated
 - **Pulsatile flow:** waveform `p2-pulsatile-v1`, cycle-mean-preserving; steady instantaneous peak **401.0 HU** vs pulsatile **1057.7 HU**, pulsatility index **2.27**, time-averaged WSS **0.21 Pa**.
 - **FDA-nozzle anchor:** contraction pressure drop **0.365 psi** (within the illustrative reference band), jet length **24 mm**.
 - **BodyDonor contract:** `p2-bodydonor-v1`; valid STL+metadata imports with provenance, missing metadata and unparseable STL both return structured failure receipts.
-- **P2 pipeline:** `p2-pipeline-v1`, deterministic (byte-identical on re-run), carries `calibrationStatus = "illustrative_placeholder"` and states the boundary against the containerized 3D solve.
+- **P2 pipeline:** `p2-pipeline-v1`, deterministic (byte-identical on re-run), carries the registry aggregate `calibrationStatus = "partially_sourced"` and states the boundary against the containerized 3D solve.
 
 ### P2 scope boundary
 
@@ -90,7 +100,7 @@ This is the deterministic **surface + 0D** spine. The containerized 3D CFD solve
 - **Test Bolus calibration:** `TEST_BOLUS_VERSION = "p3-test-bolus-v1"`; 12 mL reference bolus → fit of CO / central blood volume / dispersion. Calibrated main-bolus peak-time error **0.00 s** vs uncalibrated population-prior **0.50 s** (the calibrated twin beats the L1 baseline). Fit residual RMS 0.018 mgI/mL, parameter uncertainty reported.
 - **3D field surrogate (route: FNO + residual U-Net):** `FIELD_SURROGATE_VERSION = "p3-field-surrogate-v1"`; covers the four fixed ideal families (straight / bifurcation / stenosis / aneurysm). The plain FNO's max field error is 0.023–0.064; the residual U-Net lowers it to 0.006–0.017 and **recovers 99–100% of the high-frequency energy** the truncated spectral modes drop in the jet/shear-layer region.
 - **Discrete OEM acquisition protocols:** `ACQUISITION_PROTOCOL_VERSION = "p3-acquisition-v1"`; **9 discrete protocols** spanning PCCT (CdTe / deep-silicon) and EID-CT (120 / 80, dual-source and wide-detector flavors). The acquisition **R-R mode is a discrete factor** (`dual_source_high_pitch_prospective` ×1.08, `wide_detector_one_beat_axial` ×0.94, `single_source_helical` ×1.00) carried into the HU conversion, plus a temporal-blur window. On one shared 120 kVp EID curve the two R-R modes differ by **56.1 HU (433.1 vs 377.0, ×1.15)** — the acquisition mode alone. There is **no continuous kVp axis**; the baseline protocol's unit factor keeps the P1 HU conversion byte-identical.
-- **P3 pipeline:** `p3-pipeline-v1`, deterministic (byte-identical on re-run), carries `calibrationStatus = "illustrative_placeholder"` and states the boundary against the containerized 3D solve.
+- **P3 pipeline:** `p3-pipeline-v1`, deterministic (byte-identical on re-run), carries the registry aggregate `calibrationStatus = "partially_sourced"` and states the boundary against the containerized 3D solve.
 
 ### P3 scope boundary
 

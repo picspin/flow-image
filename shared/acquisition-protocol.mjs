@@ -22,7 +22,7 @@
  * PLACEHOLDER. Not validated.
  */
 
-import { CALIBRATION_STATUS, getImagingCondition } from "./imaging.mjs";
+import { getImagingCondition } from "./imaging.mjs";
 
 export const ACQUISITION_PROTOCOL_VERSION = "p3-acquisition-v1";
 
@@ -80,26 +80,26 @@ const PROTOCOL_DEFS = [
   // PCCT — deep silicon
   { id: "pcct_dsi_ds_hp", oemClass: "pcct", baseImagingId: "pcct_deep_silicon_70", acquisitionMode: "dual_source_high_pitch_prospective" },
   { id: "pcct_dsi_wd_ob", oemClass: "pcct", baseImagingId: "pcct_deep_silicon_70", acquisitionMode: "wide_detector_one_beat_axial" },
-  // EID-CT — 120 kVp (dual-source and wide-detector flavors)
-  { id: "eid_120_ds_hp", oemClass: "eid", baseImagingId: "eid_120", acquisitionMode: "dual_source_high_pitch_prospective" },
-  { id: "eid_120_wd_ob", oemClass: "eid", baseImagingId: "eid_120", acquisitionMode: "wide_detector_one_beat_axial" },
-  { id: "eid_120_ss_helical", oemClass: "eid", baseImagingId: "eid_120", acquisitionMode: "single_source_helical" },
-  // EID-CT — 80 kVp
-  { id: "eid_80_ds_hp", oemClass: "eid", baseImagingId: "eid_80", acquisitionMode: "dual_source_high_pitch_prospective" },
-  { id: "eid_80_wd_ob", oemClass: "eid", baseImagingId: "eid_80", acquisitionMode: "wide_detector_one_beat_axial" }
+  // EID-CT — separate hardware chains, not a merged EID condition.
+  { id: "eid_120_ds_hp", oemClass: "eid", ctType: "eid_dual_source", baseImagingId: "eid_dual_source_120", acquisitionMode: "dual_source_high_pitch_prospective" },
+  { id: "eid_120_wd_ob", oemClass: "eid", ctType: "eid_wide_detector", baseImagingId: "eid_wide_detector_120", acquisitionMode: "wide_detector_one_beat_axial" },
+  { id: "eid_120_ss_helical", oemClass: "eid", ctType: "eid_wide_detector", baseImagingId: "eid_wide_detector_120", acquisitionMode: "single_source_helical" },
+  { id: "eid_80_ds_hp", oemClass: "eid", ctType: "eid_dual_source", baseImagingId: "eid_dual_source_80", acquisitionMode: "dual_source_high_pitch_prospective" },
+  { id: "eid_80_wd_ob", oemClass: "eid", ctType: "eid_wide_detector", baseImagingId: "eid_wide_detector_80", acquisitionMode: "wide_detector_one_beat_axial" },
+  { id: "eid_80_ss_helical", oemClass: "eid", ctType: "eid_wide_detector", baseImagingId: "eid_wide_detector_80", acquisitionMode: "single_source_helical" }
 ];
 
 function buildProtocol(def) {
   const base = getImagingCondition(def.baseImagingId);
   const mode = getAcquisitionMode(def.acquisitionMode);
   return Object.freeze({
-    id: def.id, oemClass: def.oemClass,
+    id: def.id, oemClass: def.oemClass, ctType: def.ctType ?? base.ctType,
     baseImagingId: base.id, detectorType: base.detectorType, detectorMaterial: base.detectorMaterial,
     spectrum: base.spectrum, kernel: base.kernel,
     acquisitionMode: mode.id, acquisitionModeLabel: mode.label, rLoopPattern: mode.rLoopPattern,
     huPerMgIMl: base.huPerMgIMl, huFactor: mode.huFactor, temporalBlurS: mode.temporalBlurS,
     effectiveHuPerMgIMl: base.huPerMgIMl * mode.huFactor,
-    calibrationStatus: CALIBRATION_STATUS,
+    calibrationStatus: base.calibrationStatus,
     label: `${base.label} · ${mode.label}`
   });
 }
@@ -183,7 +183,7 @@ export function compareProtocols(points, protocolIds, { attenuation = 1 } = {}) 
       acquisitionMode: protocol.acquisitionMode, rLoopPattern: protocol.rLoopPattern,
       huPerMgIMl: protocol.huPerMgIMl, huFactor: protocol.huFactor,
       temporalBlurS: protocol.temporalBlurS,
-      calibrationStatus: protocol.calibrationStatus,
+      calibrationStatus: getImagingCondition(protocol.baseImagingId).calibrationStatus,
       curve, peakHu: curve[peakIndex].hu, peakTimeS: curve[peakIndex].tS
     };
   });
@@ -194,16 +194,14 @@ export function compareProtocols(points, protocolIds, { attenuation = 1 } = {}) 
  * difference is attributable to the acquisition mode alone.
  */
 export function acquisitionModeContrast(points, { baseProtocolId = "eid_120_ds_hp", attenuation = 1 } = {}) {
-  const base = getScanProtocol(baseProtocolId);
-  const base2 = getScanProtocol(base.baseImagingId === "eid_120" ? "eid_120_ss_helical" : baseProtocolId);
-  void base2;
+  void getScanProtocol(baseProtocolId);
   const comparison = compareProtocols(points, ["eid_120_ds_hp", "eid_120_wd_ob"], { attenuation });
   const [prospective, axial] = comparison;
   return {
-    baseImagingId: "eid_120",
+    baseImagingId: "eid_dual_source_120 / eid_wide_detector_120",
     prospective, axial,
     peakHuDelta: prospective.peakHu - axial.peakHu,
     peakHuRatio: axial.peakHu > 0 ? prospective.peakHu / axial.peakHu : 1,
-    note: "Same 120 kVp EID base; the only difference is the discrete acquisition (R-R) mode."
+    note: "Same 120 kVp EID material class; CT hardware type and its discrete acquisition (R-R) mode remain explicit."
   };
 }

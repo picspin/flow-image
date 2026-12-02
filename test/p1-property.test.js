@@ -40,7 +40,7 @@ test("property: HU is monotone in concentration for every condition", () => {
 
 test("property: cross-vendor ordering holds for every concentration on one curve", () => {
   const points = rampAif().map((point) => ({ tS: point.tS, mgIml: point.mgIml }));
-  const comparison = compareConditions(points, ["eid_120", "eid_80", "pcct_cdte_70", "pcct_deep_silicon_70"]);
+  const comparison = compareConditions(points, ["eid_wide_detector_120", "eid_wide_detector_80", "pcct_cdte_70", "pcct_deep_silicon_70"]);
   const [eid120, eid80, cdte70, si70] = comparison;
   // Illustrative slopes: 80 kVp (38) > CdTe 70 keV (32) > deep-silicon 70 keV (30) > 120 kVp (25).
   for (let i = 0; i < points.length; i += 1) {

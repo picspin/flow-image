@@ -40,7 +40,7 @@ for (const geometry of [null, "stenosis_50"]) {
   const demo = buildCrossVendorDemo({ geometry });
   assert.equal(demo.comparison.length, 4, "cross-vendor demo must yield four curves");
   assert.equal(new Set(demo.table.map((row) => row.peakHu.toFixed(6))).size, 4, "each condition must peak differently");
-  assert.equal(demo.metadata.calibrationStatus, "illustrative_placeholder");
+  assert.equal(demo.metadata.calibrationStatus, "partially_sourced");
   for (const row of demo.table) assert.ok(row.cnrProxyAtPeak > 0, `${row.imagingId}: CNR label missing`);
 }
 
@@ -57,7 +57,7 @@ assert.equal(JSON.stringify(library), JSON.stringify(rerun), "case library gener
 // --- P2 end-to-end: STL cleaning + variable property + pulsatile + nozzle, CCTA & CTPA --
 for (const scenario of ["ccta", "ctpa"]) {
   const report = buildP2Report({ geometry: "aneurysm", input: { ...fixedDemoInput(), scenario, evaluationId: scenario } });
-  assert.equal(report.metadata.calibrationStatus, "illustrative_placeholder", `${scenario}: calibration must stay a placeholder`);
+  assert.equal(report.metadata.calibrationStatus, "partially_sourced", `${scenario}: calibration registry must report the sourced/placeholder split`);
   assert.equal(report.cleaning.receipt.negativeVolumeCount, 0, `${scenario}: contract C hard gate`);
   assert.ok(report.regression.successRate >= 0.9, `${scenario}: cleaning success rate below gate`);
   assert.equal(report.regression.negativeVolumeTotal, 0, `${scenario}: negative volume must be zero`);
@@ -73,7 +73,7 @@ assert.equal(JSON.stringify(p2a), JSON.stringify(p2b), "P2 report must be determ
 
 // --- P3 end-to-end: surrogate gate + inverse optimization + calibration + 3D field surrogate --
 const p3 = buildP3Report();
-assert.equal(p3.metadata.calibrationStatus, "illustrative_placeholder", "P3: calibration must stay a placeholder");
+assert.equal(p3.metadata.calibrationStatus, "partially_sourced", "P3: calibration registry must report the sourced/placeholder split");
 // Surrogate gate: TEC peak error <= 10%, inference < 100 ms.
 assert.ok(p3.surrogate.heldOut.maxPeakRelErr <= 0.10, `P3: surrogate peak error ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% exceeds gate`);
 assert.ok(p3.surrogate.inferenceMs < 100, `P3: inference ${p3.surrogate.inferenceMs} ms exceeds gate`);

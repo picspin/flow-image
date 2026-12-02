@@ -56,8 +56,8 @@ test("differential: more severe stenosis disperses more than a milder one", () =
 });
 
 test("differential: converting the same concentration under a higher-slope condition scales HU by the slope ratio", () => {
-  const eid80 = IMAGING_CONDITIONS.eid_80;
-  const eid120 = IMAGING_CONDITIONS.eid_120;
+  const eid80 = IMAGING_CONDITIONS.eid_wide_detector_80;
+  const eid120 = IMAGING_CONDITIONS.eid_wide_detector_120;
   const c = 5;
   const ratio = concentrationToHu(c, eid80) / concentrationToHu(c, eid120);
   assert.ok(Math.abs(ratio - eid80.huPerMgIMl / eid120.huPerMgIMl) < 1e-12);

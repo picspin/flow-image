@@ -14,7 +14,9 @@ import { SPECIES, computeLocalMixing, createSurrogateSeam } from "../shared/loca
 test("cross-vendor demo pins exactly the four required conditions", () => {
   assert.deepEqual([...CROSS_VENDOR_DEMO_CONDITION_IDS], ["eid_wide_detector_120", "eid_wide_detector_80", "pcct_cdte_70", "pcct_deep_silicon_70"]);
   for (const id of CROSS_VENDOR_DEMO_CONDITION_IDS) assert.ok(IMAGING_CONDITIONS[id], `missing condition ${id}`);
-  assert.ok(Object.keys(IMAGING_CONDITIONS).length >= 7, "P1 keeps the separate EID CT types plus PCCT conditions");
+  // One condition per (CT type x energy step): five detector types, so far more
+  // than the seven the earlier merged-EID revision carried.
+  assert.ok(Object.keys(IMAGING_CONDITIONS).length >= 20, "every CT type x energy pair is a condition");
 });
 
 test("virtual HU conversion is linear in local iodine concentration", () => {
@@ -26,9 +28,12 @@ test("virtual HU conversion is linear in local iodine concentration", () => {
 });
 
 test("condition noise is derived from the noise penalty, not a fixed constant", () => {
-  assert.equal(conditionNoiseStd(IMAGING_CONDITIONS.eid_wide_detector_120), 25 * 1.0);
-  assert.equal(conditionNoiseStd(IMAGING_CONDITIONS.pcct_cdte_40), 52 * 2.25);
-  assert.ok(conditionNoiseStd(IMAGING_CONDITIONS.pcct_cdte_40) > conditionNoiseStd(IMAGING_CONDITIONS.pcct_cdte_70));
+  const eid = IMAGING_CONDITIONS.eid_wide_detector_120;
+  assert.equal(conditionNoiseStd(eid), eid.huPerMgIMl * eid.noisePenalty);
+  const lowEnergy = IMAGING_CONDITIONS.pcct_cdte_40;
+  const reference = IMAGING_CONDITIONS.pcct_cdte_70;
+  assert.equal(conditionNoiseStd(lowEnergy), lowEnergy.huPerMgIMl * lowEnergy.noisePenalty);
+  assert.ok(conditionNoiseStd(lowEnergy) > conditionNoiseStd(reference), "lower energy carries a larger noise penalty");
 });
 
 test("calibration records distinguish sourced estimates from explicit placeholders", () => {

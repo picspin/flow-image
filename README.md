@@ -28,16 +28,17 @@ There are no third-party runtime dependencies.
 - `ImagingCondition` carries HU calibration, noise penalty, CNR reference, and patient attenuation interface; display WW/WL is separate under `EvaluationCondition`.
 - The contrast agent catalog has EU-primary values and preserves unverified cells as `null`. The Web selector omits any agent whose density cannot be calculated without inventing a value.
 - Bilingual UI (Chinese default, English toggle) driven entirely by `shared/i18n.mjs`; the choice persists in `localStorage`. Both locales define an identical key set, enforced by a missing-key test.
-- CT type is selected first, followed by a discrete tube-voltage or energy setting. EID-CT is represented as separate wide-detector and dual-source types. Acquisition R-R mode is a discrete factor in HU conversion and the surrogate input. There is no tube-voltage slider or continuous acquisition control.
-- `shared/calibration-registry.mjs` provides versioned calibration records with a source citation and date. PCCT-CdTe and EID conditions with sources are marked as literature/vendor-data estimates. Unsourced conditions remain explicit illustrative placeholders. No calibration record claims local phantom validation.
+- CT type is selected first, followed by an independent discrete-step slider. EID-CT uses 70, 80, 100, 120, and 140 kVp; PCCT uses 40–190 keV in 10 keV virtual-monoenergetic steps. The slider stores a ladder index so it does not falsely imply a continuous physical axis. EID-CT is represented as separate wide-detector and dual-source types; PCCT-CdTe, PCCT-CdZnTe, and PCCT deep-silicon are separate detector-material types. Acquisition R-R mode remains a discrete factor in HU conversion and the surrogate input.
+- `shared/calibration-registry.mjs` provides **58** versioned per-CT-type/per-energy calibration records with a source citation and date. The available PCCT-CdTe and EID source-backed records are marked as literature/vendor-data estimates; every unsourced combination, including all PCCT-CdZnTe conditions, remains an explicit illustrative placeholder. No calibration record claims local phantom validation.
 - `shared/tec-reference-curves.mjs` archives published CCTA and CTPA bolus reference curves and tolerance budgets. Regression gates require peak time within 2 s and peak value within 15%. The online surrogate is a lightweight interpretable regression; the 3D field surrogate is used only when a field is needed and labels its applicability domain.
 - `miniprogram/` is a deliberately non-blocking scaffold that imports `shared/zero-d.mjs` and `shared/i18n.mjs`, the same engine and dictionary used by the Web app. It has no AppID, account, networking, or data persistence.
 
 ## Architecture
 
 - `shared/zero-d.mjs` — platform-neutral physics and data contracts.
-- `shared/calibration-registry.mjs` — versioned sourced and placeholder HU calibration records.
-- `shared/imaging.mjs` — conditioned virtual-HU registry and CT type → discrete energy hierarchy.
+- `shared/spectrum.mjs` — detector-material CT types and cited EID kVp / PCCT keV step ladders.
+- `shared/calibration-registry.mjs` — versioned per-type/per-energy sourced and placeholder HU calibration records.
+- `shared/imaging.mjs` — conditioned virtual-HU registry and CT type → independent discrete energy-slider hierarchy.
 - `shared/tec-reference-curves.mjs` — published CCTA/CTPA reference curves and regression tolerances.
 - `shared/local-mixing.mjs` — P1 0D→3D local-mixing stage and reserved surrogate seam.
 - `shared/cross-vendor-demo.mjs` — P1 cross-vendor four-curve demo and case library.

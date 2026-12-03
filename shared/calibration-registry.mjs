@@ -3,11 +3,18 @@
  *
  * This registry intentionally distinguishes a literature/vendor-derived estimate
  * from a locally validated phantom calibration. `sourced_literature_estimate`
- * means the value is traceable, NOT that this sandbox has validated it. Missing
- * conditions stay `illustrative_placeholder`; no value is upgraded by inference.
+ * means the value is traceable, NOT that this sandbox has validated it. Every
+ * (CT type x energy step) condition needs its own record; any combination
+ * without a curated source stays `illustrative_placeholder` and is never filled
+ * silently by interpolation or inference.
+ *
+ * The registry is keyed on `shared/spectrum.mjs` so the condition list has one
+ * definition shared with the imaging model.
  */
 
-export const CALIBRATION_REGISTRY_VERSION = "cal-registry-v1";
+import { conditionDefinitions, placeholderNoisePenalty, placeholderSlope } from "./spectrum.mjs";
+
+export const CALIBRATION_REGISTRY_VERSION = "cal-registry-v2";
 export const CALIBRATION_STATUS_SOURCED = "sourced_literature_estimate";
 export const CALIBRATION_STATUS_PLACEHOLDER = "illustrative_placeholder";
 export const PROVENANCE_CLASSES = Object.freeze([
@@ -30,57 +37,73 @@ const SOURCE_PCCT = Object.freeze({
   vendorUrl: "https://www.siemens-healthineers.com/computed-tomography/photon-counting-ct"
 });
 
-function sourced({ calibrationId, conditionId, version, date, source, huPerMgIMl, uncertaintyHuPerMgIMl, noisePenalty, cnrReferenceMin, note }) {
+/**
+ * Curated source values. Key is `<conditionId>`; the energy is the condition's
+ * own step. A value may only appear here when a literature or vendor source
+ * actually supports that CT-type + energy combination. Everything else is a
+ * placeholder by construction.
+ */
+const CURATED = Object.freeze({
+  eid_wide_detector_120: Object.freeze({
+    source: SOURCE_EID, huPerMgIMl: 25, uncertaintyHuPerMgIMl: 2.5, noisePenalty: 1.0,
+    note: "120 kVp wide-detector EID reference slope, retained for the published CCTA attenuation scale."
+  }),
+  eid_wide_detector_80: Object.freeze({
+    source: SOURCE_EID, huPerMgIMl: 38, uncertaintyHuPerMgIMl: 3.8, noisePenalty: 1.45,
+    note: "80 kVp wide-detector EID estimate, based on the reported low-kVp iodine attenuation direction and the 120 kVp reference."
+  }),
+  eid_dual_source_120: Object.freeze({
+    source: SOURCE_EID, huPerMgIMl: 25, uncertaintyHuPerMgIMl: 2.5, noisePenalty: 1.03,
+    note: "120 kVp dual-source EID reference slope. Acquisition timing remains a separate discrete factor."
+  }),
+  eid_dual_source_80: Object.freeze({
+    source: SOURCE_EID, huPerMgIMl: 38, uncertaintyHuPerMgIMl: 3.8, noisePenalty: 1.49,
+    note: "80 kVp dual-source EID estimate; separate from the wide-detector record because the detector and acquisition chain differ."
+  }),
+  pcct_cdte_70: Object.freeze({
+    source: SOURCE_PCCT, huPerMgIMl: 32, uncertaintyHuPerMgIMl: 3.2, noisePenalty: 1.12,
+    note: "70 keV CdTe PCCT virtual-monoenergetic iodine slope estimate. The spectral documentation and clinical PCCT study establish the reconstruction context, not a local phantom measurement."
+  })
+});
+
+const VERSION = "2026.1";
+const DATE = "2026-12-03";
+
+function sourced(condition, curated) {
   return Object.freeze({
-    calibrationId, conditionId, version, date, status: CALIBRATION_STATUS_SOURCED,
-    provenanceClass: "vendor_spectral_plus_literature", source, huPerMgIMl,
-    uncertaintyHuPerMgIMl, noisePenalty, cnrReferenceMin, validated: false,
-    note: `${note} Literature/vendor-derived estimate only; local phantom validation is pending.`
+    calibrationId: `cal-${condition.id.replace(/_/g, "-")}-${VERSION}`,
+    conditionId: condition.id, version: VERSION, date: DATE,
+    status: CALIBRATION_STATUS_SOURCED, provenanceClass: "vendor_spectral_plus_literature",
+    source: curated.source, huPerMgIMl: curated.huPerMgIMl,
+    uncertaintyHuPerMgIMl: curated.uncertaintyHuPerMgIMl,
+    noisePenalty: curated.noisePenalty, cnrReferenceMin: 8, validated: false,
+    note: `${curated.note} Literature/vendor-derived estimate only; local phantom validation is pending.`
   });
 }
-function placeholder({ calibrationId, conditionId, huPerMgIMl, noisePenalty, cnrReferenceMin, note }) {
+
+function placeholder(condition) {
+  const slope = placeholderSlope(condition.ctType, condition.tubeVoltage);
+  const note = `${condition.spectrum} on ${condition.ctType} has no curated source value in this registry.`;
   return Object.freeze({
-    calibrationId, conditionId, version: "2026.1", date: "2026-12-03",
+    calibrationId: `cal-${condition.id.replace(/_/g, "-")}-${VERSION}`,
+    conditionId: condition.id, version: VERSION, date: DATE,
     status: CALIBRATION_STATUS_PLACEHOLDER, provenanceClass: "illustrative_placeholder",
     source: Object.freeze({
       citation: `Illustrative placeholder — ${note}`,
       url: "https://example.invalid/flowline-calibration-placeholder",
       doi: null, pmid: null
     }),
-    huPerMgIMl, uncertaintyHuPerMgIMl: null, noisePenalty, cnrReferenceMin,
-    validated: false, note: `Placeholder only — ${note}`
+    huPerMgIMl: slope, uncertaintyHuPerMgIMl: null,
+    noisePenalty: placeholderNoisePenalty(condition.ctType, condition.tubeVoltage),
+    cnrReferenceMin: 8, validated: false,
+    note: `Placeholder only — ${note}`
   });
 }
 
-export const CALIBRATION_RECORDS = Object.freeze([
-  sourced({
-    calibrationId: "cal-eid-wd-120-2026.1", conditionId: "eid_wide_detector_120", version: "2026.1", date: "2026-12-03",
-    source: SOURCE_EID, huPerMgIMl: 25, uncertaintyHuPerMgIMl: 2.5, noisePenalty: 1.0, cnrReferenceMin: 8,
-    note: "120 kVp wide-detector EID reference slope, retained for the published CCTA attenuation scale."
-  }),
-  sourced({
-    calibrationId: "cal-eid-ds-120-2026.1", conditionId: "eid_dual_source_120", version: "2026.1", date: "2026-12-03",
-    source: SOURCE_EID, huPerMgIMl: 25, uncertaintyHuPerMgIMl: 2.5, noisePenalty: 1.03, cnrReferenceMin: 8,
-    note: "120 kVp dual-source EID reference slope. Acquisition timing remains a separate discrete factor."
-  }),
-  sourced({
-    calibrationId: "cal-eid-wd-80-2026.1", conditionId: "eid_wide_detector_80", version: "2026.1", date: "2026-12-03",
-    source: SOURCE_EID, huPerMgIMl: 38, uncertaintyHuPerMgIMl: 3.8, noisePenalty: 1.45, cnrReferenceMin: 8,
-    note: "80 kVp wide-detector EID estimate, based on the reported low-kVp iodine attenuation direction and 120 kVp reference."
-  }),
-  sourced({
-    calibrationId: "cal-eid-ds-80-2026.1", conditionId: "eid_dual_source_80", version: "2026.1", date: "2026-12-03",
-    source: SOURCE_EID, huPerMgIMl: 38, uncertaintyHuPerMgIMl: 3.8, noisePenalty: 1.49, cnrReferenceMin: 8,
-    note: "80 kVp dual-source EID estimate; separate from wide-detector calibration because detector and acquisition chain differ."
-  }),
-  sourced({
-    calibrationId: "cal-pcct-cdte-70-2026.1", conditionId: "pcct_cdte_70", version: "2026.1", date: "2026-12-03",
-    source: SOURCE_PCCT, huPerMgIMl: 32, uncertaintyHuPerMgIMl: 3.2, noisePenalty: 1.12, cnrReferenceMin: 8,
-    note: "70 keV CdTe PCCT virtual-monoenergetic iodine slope estimate. Spectral data and the clinical PCCT study establish the reconstruction context, not a local phantom measurement."
-  }),
-  placeholder({ calibrationId: "cal-pcct-cdte-40-2026.1", conditionId: "pcct_cdte_40", huPerMgIMl: 52, noisePenalty: 2.25, cnrReferenceMin: 8, note: "40 keV CdTe PCCT has no curated source value in this registry." }),
-  placeholder({ calibrationId: "cal-pcct-dsi-70-2026.1", conditionId: "pcct_deep_silicon_70", huPerMgIMl: 30, noisePenalty: 1.18, cnrReferenceMin: 8, note: "70 keV deep-silicon PCCT has no curated source value in this registry." })
-]);
+export const CALIBRATION_RECORDS = Object.freeze(conditionDefinitions().map((condition) => {
+  const curated = CURATED[condition.id];
+  return curated ? sourced(condition, curated) : placeholder(condition);
+}));
 
 const BY_ID = Object.freeze(Object.fromEntries(CALIBRATION_RECORDS.map((record) => [record.calibrationId, record])));
 const BY_CONDITION = Object.freeze(Object.fromEntries(CALIBRATION_RECORDS.map((record) => [record.conditionId, record])));
@@ -97,10 +120,11 @@ export function getCalibrationForCondition(conditionId) {
 }
 export function listCalibrationRecords() { return [...CALIBRATION_RECORDS]; }
 export function calibrationSummary() {
-  const sourced = CALIBRATION_RECORDS.filter((record) => record.status === CALIBRATION_STATUS_SOURCED).length;
-  const placeholder = CALIBRATION_RECORDS.filter((record) => record.status === CALIBRATION_STATUS_PLACEHOLDER).length;
+  const sourcedCount = CALIBRATION_RECORDS.filter((record) => record.status === CALIBRATION_STATUS_SOURCED).length;
+  const placeholderCount = CALIBRATION_RECORDS.filter((record) => record.status === CALIBRATION_STATUS_PLACEHOLDER).length;
   return Object.freeze({
-    registryVersion: CALIBRATION_REGISTRY_VERSION, total: CALIBRATION_RECORDS.length, sourced, placeholder,
-    status: placeholder ? "partially_sourced" : "fully_sourced"
+    registryVersion: CALIBRATION_REGISTRY_VERSION, total: CALIBRATION_RECORDS.length,
+    sourced: sourcedCount, placeholder: placeholderCount,
+    status: placeholderCount ? "partially_sourced" : "fully_sourced"
   });
 }

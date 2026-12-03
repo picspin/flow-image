@@ -1,22 +1,25 @@
 /*
  * P3 discrete OEM acquisition protocols.
  *
- * Operator-set constraint (this phase): the imaging condition is NOT a tunable
- * kVp slider. The UI supports a specific set of OEM scan protocols — the PCCT
- * detector variants and the EID-CT variants at 120 / 80 (keV / kVp) — and EID-CT
- * itself comes in wide-detector and dual-source flavors. So the imaging condition
- * is modeled as a DISCRETE OEM protocol, never a continuous axis.
+ * Operator-set constraint (this phase): the imaging condition is a DISCRETE OEM
+ * scan protocol — a CT hardware type (detector + material) paired with a discrete
+ * acquisition R-R mode. Tube voltage / virtual-monoenergetic energy is a separate
+ * independent control with its own realistic discrete ladder (see
+ * shared/spectrum.mjs); it is not a continuous axis and not a per-type sub-list.
+ * EID-CT itself comes in wide-detector and dual-source flavors, and the PCCT
+ * detector materials (CdTe, CdZnTe, deep silicon) are separate types — never
+ * merged into one EID or one PCCT standard.
  *
  * Key physical point (operator-set): the acquired R-R period pattern changes HU.
  * A dual-source high-pitch PROSPECTIVE acquisition and a wide-detector ONE-BEAT
  * AXIAL scan average the contrast curve over different temporal windows, so they
  * yield different peak HU. The acquisition mode is therefore a DISCRETE factor of
  * the imaging condition, carried into the HU conversion and the surrogate input —
- * never a continuous parameter, and never a tube-voltage slider in the UI.
+ * never a continuous parameter.
  *
  * This module is additive: it layers the discrete acquisition mode on top of the
- * existing P1 imaging registry without changing the frozen P1/P2 baselines (the
- * default path with a unit mode factor is byte-identical to before).
+ * P1 imaging registry without changing the frozen P1/P2 baselines (the default
+ * path with a unit mode factor is byte-identical to before).
  *
  * CALIBRATION WARNING: every huFactor / temporalBlurS value here is an ILLUSTRATIVE
  * PLACEHOLDER. Not validated.
@@ -77,6 +80,9 @@ const PROTOCOL_DEFS = [
   // PCCT — CdTe
   { id: "pcct_cdte_ds_hp", oemClass: "pcct", baseImagingId: "pcct_cdte_70", acquisitionMode: "dual_source_high_pitch_prospective" },
   { id: "pcct_cdte_wd_ob", oemClass: "pcct", baseImagingId: "pcct_cdte_70", acquisitionMode: "wide_detector_one_beat_axial" },
+  // PCCT — CdZnTe (its own material, its own protocol; not merged with CdTe)
+  { id: "pcct_cdznte_ds_hp", oemClass: "pcct", baseImagingId: "pcct_cdznte_70", acquisitionMode: "dual_source_high_pitch_prospective" },
+  { id: "pcct_cdznte_wd_ob", oemClass: "pcct", baseImagingId: "pcct_cdznte_70", acquisitionMode: "wide_detector_one_beat_axial" },
   // PCCT — deep silicon
   { id: "pcct_dsi_ds_hp", oemClass: "pcct", baseImagingId: "pcct_deep_silicon_70", acquisitionMode: "dual_source_high_pitch_prospective" },
   { id: "pcct_dsi_wd_ob", oemClass: "pcct", baseImagingId: "pcct_deep_silicon_70", acquisitionMode: "wide_detector_one_beat_axial" },

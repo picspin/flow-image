@@ -2,7 +2,7 @@ import {
   CATHETERS, CONTRAST_AGENTS, EVALUATION_CONDITIONS, IMAGING_CONDITIONS,
   createDefaultInput, estimateCoLMin, optimizeProtocol, simulate
 } from "../shared/zero-d.mjs";
-import { CROSS_VENDOR_DEMO_CONDITION_IDS, listCtTypes, listSpectrumOptions, resolveImagingConditionId } from "../shared/imaging.mjs";
+import { CROSS_VENDOR_DEMO_CONDITION_IDS, energyLadderRange, listCtTypes, resolveImagingConditionId } from "../shared/imaging.mjs";
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
@@ -38,24 +38,49 @@ const runnableAgents = Object.entries(CONTRAST_AGENTS).filter(([, agent]) => age
 // detector/energy identifiers), so they are language-neutral and are built once.
 // Rebuilding them per locale would reset the user's current selection.
 function selectedImagingId() {
-  return resolveImagingConditionId($("ct-type").value, Number($("tube-voltage").value));
+  // The range input stores a ladder index, not a physical kVp/keV value.
+  return resolveImagingConditionId($("ct-type").value, currentEnergy());
 }
-function populateTubeVoltages({ preserve = true } = {}) {
-  const options = listSpectrumOptions($("ct-type").value);
-  const previous = preserve ? $("tube-voltage").value : "";
-  setOptions("tube-voltage", options.map((option) => [String(option.value), option.label]));
-  $("tube-voltage").value = options.some((option) => String(option.value) === previous) ? previous : String(options[0].value);
+
+// The energy slider is driven by the detector class's own discrete ladder: a
+// kVp ladder for EID-CT and a keV ladder for PCCT. The ladder is not uniform in
+// the real world (70/80/100/120/140 kVp), so the slider maps its integer index
+// onto the ladder rather than pretending a linear range.
+function energyLadderForCurrentType() {
+  return energyLadderRange($("ct-type").value);
+}
+function populateEnergySlider({ preserve = true } = {}) {
+  const range = energyLadderForCurrentType();
+  const slider = $("tube-voltage");
+  const previous = preserve ? range.steps[Number(slider.value)] : null;
+  slider.min = "0";
+  slider.max = String(range.steps.length - 1);
+  slider.step = "1";
+  const index = previous != null && range.steps.includes(previous) ? range.steps.indexOf(previous) : 0;
+  slider.value = String(index);
+  $("tube-voltage-hint").textContent = t("controls.tubeVoltageRange", { min: range.min, max: range.max, unit: range.unit });
+}
+function currentEnergy() {
+  const range = energyLadderForCurrentType();
+  return range.steps[Number($("tube-voltage").value)];
 }
 function setImagingSelection(imagingId) {
   const imaging = IMAGING_CONDITIONS[imagingId];
   if (!imaging) return;
   $("ct-type").value = imaging.ctType;
-  populateTubeVoltages({ preserve: false });
-  $("tube-voltage").value = String(imaging.tubeVoltage);
+  const range = energyLadderForCurrentType();
+  $("tube-voltage").min = "0";
+  $("tube-voltage").max = String(range.steps.length - 1);
+  $("tube-voltage").step = "1";
+  $("tube-voltage").value = String(range.steps.indexOf(imaging.tubeVoltage));
+  $("tube-voltage-hint").textContent = t("controls.tubeVoltageRange", { min: range.min, max: range.max, unit: range.unit });
+}
+function ctTypeOptions() {
+  return listCtTypes().map((type) => [type.id, t(`ctType.${type.id}`)]);
 }
 function initOptionLists() {
   setOptions("agent", runnableAgents.map(([id, agent]) => [id, agent.name]));
-  setOptions("ct-type", listCtTypes().map((type) => [type.id, type.label]));
+  setOptions("ct-type", ctTypeOptions());
   setImagingSelection(defaults.imagingId);
   $("agent").value = defaults.agentId;
   // P1 cross-vendor demo: geometry labels are localized, so this list is rebuilt
@@ -77,7 +102,11 @@ function applyStaticText() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   }
-  // Rebuild the localized geometry options while preserving the current choice.
+  // Rebuild the localized option lists (CT type, geometry) while preserving the
+  // current selection: option VALUES stay language-neutral.
+  const chosenType = $("ct-type").value;
+  setOptions("ct-type", ctTypeOptions());
+  $("ct-type").value = chosenType;
   const chosen = $("p1-geometry").value;
   setOptions("p1-geometry", [["", t("p1.geometryNone")], ...Object.values(GEOMETRIES).map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
   $("p1-geometry").value = chosen;
@@ -120,6 +149,7 @@ function updateControls(input) {
 
   const agent = CONTRAST_AGENTS[input.agentId];
   const imaging = IMAGING_CONDITIONS[input.imagingId];
+  setOutput("tube-voltage-out", imaging.spectrum);
   $("calibration-note").textContent = t("calibration.note", { hu: imaging.huPerMgIMl, penalty: imaging.noisePenalty, cnr: imaging.cnrReferenceMin, status: t(`calibration.status.${imaging.calibrationStatus}`), version: imaging.calibrationVersion, date: imaging.calibrationDate });
   $("property-strip").innerHTML = `<span>${t("property.stripViscosity", { temperature: input.temperatureC, value: propertyAt(agent.viscosityMpaS, input.temperatureC).toFixed(2) })}</span><span>${t("property.stripDensity", { temperature: input.temperatureC, value: propertyAt(agent.densityGml, input.temperatureC).toFixed(3) })}</span><span>${agent.region}</span><span>${agent.sourceStatus.replace("_", " ")}</span>`;
 }
@@ -367,8 +397,8 @@ function setLocale(next) {
   applyStaticText(); refresh();
 }
 
-$("ct-type").addEventListener("change", () => { populateTubeVoltages(); refresh(); });
-$("tube-voltage").addEventListener("change", refresh);
+$("ct-type").addEventListener("change", () => { populateEnergySlider(); refresh(); });
+$("tube-voltage").addEventListener("input", refresh);
 $("controls").addEventListener("input", refresh);
 $("controls").addEventListener("change", refresh);
 $("p1-geometry").addEventListener("change", renderCrossVendorDemo);

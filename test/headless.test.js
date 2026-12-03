@@ -132,12 +132,31 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     // Snapshot selection + numbers before switching, to prove i18n changes text only.
     const zhAgent = await cdp.evaluate("document.getElementById('agent').value");
     const zhCtType = await cdp.evaluate("document.getElementById('ct-type').value");
-    const zhTubeVoltage = await cdp.evaluate("document.getElementById('tube-voltage').value");
+    const zhEnergyIndex = await cdp.evaluate("document.getElementById('tube-voltage').value");
+    const zhEnergyOut = await cdp.evaluate("document.getElementById('tube-voltage-out').textContent");
     const zhPeak = await cdp.evaluate("document.querySelector('.metric strong').textContent");
     assert.equal(zhAgent, "ultravist_370", "default agent must remain Ultravist 370");
     assert.equal(zhCtType, "pcct_cdte", "default CT type must be CdTe PCCT");
-    assert.equal(zhTubeVoltage, "70", "tube voltage / energy must be a separate discrete selector");
     assert.equal(await cdp.evaluate("document.getElementById('imaging')"), null, "the merged imaging selector must be removed");
+
+    // Tube voltage / energy is an INDEPENDENT discrete control: its own slider,
+    // separate from the CT-type selector, with a realistic multi-value ladder.
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').type"), "range", "energy control must be a slider");
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').step"), "1", "slider steps are discrete");
+    assert.equal(zhEnergyOut, "70keV", "default PCCT CdTe energy must be 70 keV");
+    // Five detector types, PCCT CdZnTe among them (its own material, not merged with CdTe).
+    const ctTypeIds = await cdp.evaluate("[...document.getElementById('ct-type').options].map((o) => o.value)");
+    assert.deepEqual(ctTypeIds, ["eid_wide_detector", "eid_dual_source", "pcct_cdte", "pcct_cdznte", "pcct_deep_silicon"]);
+    // PCCT ladder is the 40..190 keV range in 10 keV increments: 16 discrete stops.
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').max"), "15", "PCCT ladder must expose 16 keV stops");
+    // Switching to an EID type swaps the ladder to kVp without touching the selector's role.
+    await cdp.evaluate("(() => { const s = document.getElementById('ct-type'); s.value = 'eid_wide_detector'; s.dispatchEvent(new Event('change')); })()");
+    await new Promise((r) => setTimeout(r, 60));
+    assert.match(await cdp.evaluate("document.getElementById('tube-voltage-out').textContent"), /kVp$/, "EID ladder must display kVp");
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').max"), "4", "EID ladder must expose 5 kVp stops");
+    await cdp.evaluate("(() => { const s = document.getElementById('ct-type'); s.value = 'pcct_cdte'; s.dispatchEvent(new Event('change')); })()");
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage-out').textContent"), "70keV", "restoring CdTe PCCT restores the keV ladder");
 
     // P1 cross-vendor demo renders: four HU curves, four table rows, localized stage.
     assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-chart path').length"), 4, "P1 chart must draw four HU curves");
@@ -185,7 +204,8 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.equal(await cdp.evaluate("document.querySelector('#p1-geometry option').textContent"), "0D only (aortic-root inlet)");
     assert.equal(await cdp.evaluate("document.querySelectorAll('#p1-table-body tr').length"), 4, "P1 table must survive the locale switch");
     assert.equal(await cdp.evaluate("document.getElementById('ct-type').value"), zhCtType, "locale switch changed CT type");
-    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').value"), zhTubeVoltage, "locale switch changed tube voltage");
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').value"), zhEnergyIndex, "locale switch changed energy-slider index");
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage-out').textContent"), zhEnergyOut, "locale switch changed selected energy");
 
     // P2 panel also re-renders in English.
     assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "Mesh and flow checks");

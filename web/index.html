@@ -41,8 +41,8 @@
           <label><span data-i18n="controls.scenario"></span><select id="scenario"><option value="ccta" data-i18n="controls.scenarioCcta"></option><option value="ctpa" data-i18n="controls.scenarioCtpa"></option></select></label>
           <div class="imaging-controls">
             <label><span data-i18n="controls.ctType"></span><select id="ct-type"></select></label>
-            <label><span data-i18n="controls.tubeVoltage"></span><select id="tube-voltage"></select></label>
           </div>
+          <label class="energy-row"><span data-i18n="controls.tubeVoltage"></span><output id="tube-voltage-out"></output><input id="tube-voltage" type="range" step="1" aria-describedby="tube-voltage-hint"><span id="tube-voltage-hint" class="energy-hint"></span></label>
           <p class="field-note" id="calibration-note"></p>
         </fieldset>
         <fieldset>

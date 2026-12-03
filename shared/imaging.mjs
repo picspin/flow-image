@@ -3,8 +3,10 @@
  *
  * HU is never a bare function of concentration: it is always C -> HU |
  * ImagingCondition. CT type is the upper-level category. Tube voltage / virtual
- * monoenergetic energy is a separate DISCRETE choice below it; it is never a
- * slider. The R-R acquisition mode is a separate indexed categorical factor.
+ * monoenergetic energy is an INDEPENDENT discrete control: it offers the
+ * detector class's full ladder (kVp for EID-CT, keV for PCCT) and is never a
+ * continuous range. The R-R acquisition mode is a separate indexed categorical
+ * factor.
  *
  * The registry contains both sourced literature/vendor estimates and explicit
  * placeholders. A sourced estimate is traceable, but NOT locally validated.
@@ -14,10 +16,15 @@ import {
   CALIBRATION_STATUS_PLACEHOLDER, CALIBRATION_STATUS_SOURCED,
   getCalibrationForCondition
 } from "./calibration-registry.mjs";
+import {
+  CT_TYPES, ENERGY_LADDER_SOURCES, conditionDefinitions, conditionIdFor,
+  energyLadder, energyUnitFor, spectrumLabel
+} from "./spectrum.mjs";
 
 /** Legacy status stays exported for P1/P2/P3 reports: the registry is partially sourced. */
 export const CALIBRATION_STATUS = "partially_sourced";
 export { CALIBRATION_STATUS_PLACEHOLDER, CALIBRATION_STATUS_SOURCED };
+export { CT_TYPES };
 
 /**
  * Discrete acquisition mode registry. This is deliberately categorical: it has
@@ -29,41 +36,13 @@ export const ACQUISITION_MODE_FACTORS = Object.freeze({
   single_source_helical: Object.freeze({ index: 2, huFactor: 1.00, temporalBlurS: 0.16 })
 });
 
-/** CT hardware type is distinct from its tube-voltage/energy choices. */
-export const CT_TYPES = Object.freeze({
-  eid_wide_detector: Object.freeze({
-    id: "eid_wide_detector", label: "EID-CT · wide detector", detectorType: "eid", detectorClass: "wide_detector",
-    detectorMaterial: "scintillator", acquisitionModes: Object.freeze(["wide_detector_one_beat_axial", "single_source_helical"])
-  }),
-  eid_dual_source: Object.freeze({
-    id: "eid_dual_source", label: "EID-CT · dual source", detectorType: "eid", detectorClass: "dual_source",
-    detectorMaterial: "scintillator", acquisitionModes: Object.freeze(["dual_source_high_pitch_prospective"])
-  }),
-  pcct_cdte: Object.freeze({
-    id: "pcct_cdte", label: "PCCT · CdTe", detectorType: "pcct", detectorClass: "photon_counting_cdte",
-    detectorMaterial: "CdTe", acquisitionModes: Object.freeze(["dual_source_high_pitch_prospective", "wide_detector_one_beat_axial", "single_source_helical"])
-  }),
-  pcct_deep_silicon: Object.freeze({
-    id: "pcct_deep_silicon", label: "PCCT · deep silicon", detectorType: "pcct", detectorClass: "photon_counting_deep_silicon",
-    detectorMaterial: "deep_silicon", acquisitionModes: Object.freeze(["dual_source_high_pitch_prospective", "wide_detector_one_beat_axial"])
-  })
-});
-
-const CONDITION_DEFINITIONS = Object.freeze([
-  { id: "eid_wide_detector_120", ctType: "eid_wide_detector", tubeVoltage: 120, spectrum: "120kVp", energyWeighting: "energy_integrating", kernel: "soft", calibrationId: "cal-eid-wd-120-2026.1" },
-  { id: "eid_wide_detector_80", ctType: "eid_wide_detector", tubeVoltage: 80, spectrum: "80kVp", energyWeighting: "energy_integrating", kernel: "soft", calibrationId: "cal-eid-wd-80-2026.1" },
-  { id: "eid_dual_source_120", ctType: "eid_dual_source", tubeVoltage: 120, spectrum: "120kVp", energyWeighting: "energy_integrating", kernel: "soft", calibrationId: "cal-eid-ds-120-2026.1" },
-  { id: "eid_dual_source_80", ctType: "eid_dual_source", tubeVoltage: 80, spectrum: "80kVp", energyWeighting: "energy_integrating", kernel: "soft", calibrationId: "cal-eid-ds-80-2026.1" },
-  { id: "pcct_cdte_70", ctType: "pcct_cdte", tubeVoltage: 70, spectrum: "70keV", energyWeighting: "photon_counting", kernel: "soft", calibrationId: "cal-pcct-cdte-70-2026.1" },
-  { id: "pcct_cdte_40", ctType: "pcct_cdte", tubeVoltage: 40, spectrum: "40keV", energyWeighting: "photon_counting", kernel: "soft", calibrationId: "cal-pcct-cdte-40-2026.1" },
-  { id: "pcct_deep_silicon_70", ctType: "pcct_deep_silicon", tubeVoltage: 70, spectrum: "70keV", energyWeighting: "photon_counting", kernel: "soft", calibrationId: "cal-pcct-dsi-70-2026.1" }
-]);
+const CONDITION_DEFINITIONS = conditionDefinitions();
 
 function makeCondition(definition) {
   const ctType = CT_TYPES[definition.ctType];
   const calibrationRecord = getCalibrationForCondition(definition.id);
   return Object.freeze({
-    ...definition, label: `${ctType.label} · ${definition.spectrum}`,
+    ...definition, label: `${ctType.label} ${definition.spectrum}`,
     detectorType: ctType.detectorType, detectorClass: ctType.detectorClass,
     detectorMaterial: ctType.detectorMaterial,
     // Default only. Concrete OEM protocols select a supported discrete mode.
@@ -104,15 +83,31 @@ const EPSILON = 1e-12;
 function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
 
 export function listCtTypes() { return Object.values(CT_TYPES); }
-export function listSpectrumOptions(ctTypeId) {
+
+/** The detector class's full discrete energy ladder, in the class's own unit. */
+export function listEnergySteps(ctTypeId) {
   if (!CT_TYPES[ctTypeId]) throw new Error(`Unknown CT type: ${ctTypeId}`);
-  return CONDITION_DEFINITIONS.filter((condition) => condition.ctType === ctTypeId)
-    .map((condition) => Object.freeze({ ctType: ctTypeId, value: condition.tubeVoltage, unit: condition.spectrum.endsWith("kVp") ? "kVp" : "keV", label: condition.spectrum, imagingId: condition.id }));
+  const unit = energyUnitFor(ctTypeId);
+  return energyLadder(ctTypeId).map((value) => Object.freeze({
+    ctType: ctTypeId, value, unit, label: spectrumLabel(ctTypeId, value),
+    imagingId: conditionIdFor(ctTypeId, value)
+  }));
 }
-export function resolveImagingConditionId(ctTypeId, tubeVoltage) {
+
+/** The discrete energy range a detector class spans, for a slider's bounds. */
+export function energyLadderRange(ctTypeId) {
+  const steps = energyLadder(ctTypeId);
+  return Object.freeze({
+    ctType: ctTypeId, unit: energyUnitFor(ctTypeId),
+    min: Math.min(...steps), max: Math.max(...steps), step: 10, steps: Object.freeze(steps),
+    quantity: ENERGY_LADDER_SOURCES[CT_TYPES[ctTypeId].energyLadder].quantity
+  });
+}
+
+export function resolveImagingConditionId(ctTypeId, energy) {
   if (!CT_TYPES[ctTypeId]) throw new Error(`Unknown CT type: ${ctTypeId}`);
-  const match = CONDITION_DEFINITIONS.find((condition) => condition.ctType === ctTypeId && condition.tubeVoltage === Number(tubeVoltage));
-  if (!match) throw new Error(`No imaging condition for CT type ${ctTypeId} at ${tubeVoltage}`);
+  const match = CONDITION_DEFINITIONS.find((condition) => condition.ctType === ctTypeId && condition.tubeVoltage === Number(energy));
+  if (!match) throw new Error(`No imaging condition for CT type ${ctTypeId} at ${energy}`);
   return match.id;
 }
 

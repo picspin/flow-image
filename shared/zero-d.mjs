@@ -257,6 +257,16 @@ function buildPhasePlan(input, contrastProps) {
   });
 }
 
+/**
+ * Contrast volume is stepped in 5 mL increments (the operator's dosing rule).
+ * The UI slider and the inverse-optimizer grid both honor it; this helper is the
+ * single definition the input boundary validates against.
+ */
+export const CONTRAST_VOLUME_STEP_ML = 5;
+export function isContrastVolumeStep(volumeMl) {
+  return Number.isFinite(volumeMl) && Number.isInteger(volumeMl / CONTRAST_VOLUME_STEP_ML);
+}
+
 export function createDefaultInput() {
   return {
     scenario: "ccta", agentId: "ultravist_370", temperatureC: 37, rateMlS: 5,

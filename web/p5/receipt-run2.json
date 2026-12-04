@@ -10,6 +10,7 @@
     "minVolumeM3": 1.66666665e-10,
     "minVolumeMm3": 0.16666666500000002,
     "cellCount": 8640,
+    "nonManifoldEdgeCount": 0,
     "watertight": true
   },
   "solver": {
@@ -17,8 +18,9 @@
     "scalarTransport": "functionObject:scalarTransport",
     "finalResidual": 5.494916255e-11,
     "maxCourant": 0.5569495347,
+    "timeSteps": 65000,
     "reachedEndTime": true,
-    "executionTimeS": 380.93
+    "executionTimeS": 385.01
   },
   "tec": {
     "source": "surfaceFieldValue:outlet:areaAverage:T",

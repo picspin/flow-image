@@ -2,8 +2,10 @@
  * P5 containerized CFD second-compute-layer contract.
  *
  * The production solve is OpenFOAM in `container/p5/`. The committed real run
- * under `container/p5/reference-run/` (receipt.json + cfd-tec.csv, produced by
- * `npm run cfd:run`) is the source of truth; this module loads it, gates it, and
+ * under `container/p5/reference-run/` (receipt.json + cfd-tec.csv) is the source
+ * of truth; `npm run cfd:run` writes to a scratch directory and the committed
+ * receipts are promoted from a verified run, so a run never overwrites evidence
+ * in place. This module loads the committed run, gates it, and
  * exposes the real-field surrogate training seam. A deterministic fixture is
  * kept only as a labeled fallback so CI stays runnable where the artifact is
  * absent, and the fixture is never presented as a CFD solve.
@@ -64,8 +66,40 @@ export const CFD_REFERENCE_RUN_FILES = Object.freeze({ receipt: "receipt.json", 
 // module never touches the filesystem itself.
 let referenceArtifacts = null;
 
-export function setReferenceArtifacts({ receipt = null, receiptRun2 = null, tecCsv = null } = {}) {
-  referenceArtifacts = receipt && tecCsv ? Object.freeze({ receipt, receiptRun2, tecCsv }) : null;
+export function setReferenceArtifacts({ receipt = null, receiptRun2 = null, tecCsv = null, inletTable = null } = {}) {
+  referenceArtifacts = receipt && tecCsv ? Object.freeze({ receipt, receiptRun2, tecCsv, inletTable }) : null;
+}
+
+/** Parse the OpenFOAM `table` inlet boundary (`(time value)` pairs). */
+export function readInletTable(text) {
+  if (typeof text !== "string") return null;
+  const pairs = [...text.matchAll(/\(\s*([-+0-9.eE]+)\s+([-+0-9.eE]+)\s*\)/g)].map((m) => ({ timeS: Number(m[1]), mgIml: Number(m[2]) }));
+  return pairs.length ? pairs : null;
+}
+
+/**
+ * Verify the committed inlet table actually drives the CFD with the 0D AIF the
+ * coupling gate assumes. Returns the peak-time offset and sample agreement; a
+ * regenerated table for a different scenario shifts the peak and fails the gate.
+ */
+export function evaluateInletTableCoupling(aif, table) {
+  if (!table) return Object.freeze({ verified: false, timeOffsetS: 0, peakTimeDeltaS: 0, maxAbsDiffMgIml: null, failures: ["inlet table not available"] });
+  const failures = [];
+  const aifPeak = peak(aif, "aifMgIml");
+  const tablePeak = peak(table, "mgIml");
+  const peakTimeDeltaS = Math.abs(tablePeak.timeS - aifPeak.timeS);
+  // Compare on the AIF grid so the sample counts can differ.
+  let maxAbsDiffMgIml = 0;
+  for (const point of aif) maxAbsDiffMgIml = Math.max(maxAbsDiffMgIml, Math.abs(nearestTableValue(table, point.timeS) - point.aifMgIml));
+  if (peakTimeDeltaS > CFD_ACCEPTANCE.cfdTo0dPeakTimeS) failures.push(`inlet-table peak time differs from the 0D AIF by ${peakTimeDeltaS}s`);
+  if (maxAbsDiffMgIml > 1e-3) failures.push(`inlet table differs from the 0D AIF by up to ${maxAbsDiffMgIml} mgI/mL`);
+  return Object.freeze({ verified: true, timeOffsetS: peakTimeDeltaS, peakTimeDeltaS, maxAbsDiffMgIml, failures });
+}
+
+function nearestTableValue(table, timeS) {
+  let best = table[0];
+  for (const point of table) if (Math.abs(point.timeS - timeS) < Math.abs(best.timeS - timeS)) best = point;
+  return best.mgIml;
 }
 
 /** Parse the committed OpenFOAM outlet TEC (`time_s,cfd_outlet_mgiml`). */
@@ -100,7 +134,7 @@ export function loadReferenceRun() {
     const receipt = typeof referenceArtifacts.receipt === "string" ? JSON.parse(referenceArtifacts.receipt) : referenceArtifacts.receipt;
     const tec = readCfdTec(referenceArtifacts.tecCsv);
     if (!receipt?.mesh || !receipt?.solver || tec.length === 0) throw new Error("incomplete receipt");
-    return Object.freeze({ real: true, fallback: false, receipt, tec });
+    return Object.freeze({ real: true, fallback: false, receipt, tec, inletTable: referenceArtifacts.inletTable ?? null });
   } catch {
     return Object.freeze({ real: false, fallback: true, receipt: null, tec: null });
   }
@@ -109,6 +143,11 @@ export function loadReferenceRun() {
 export function evaluateCfdMeshReceipt(receipt) {
   const base = evaluateMeshQuality(receipt);
   const failures = [...base.failures];
+  for (const metric of ["maxNonOrthogonalityDeg", "maxSkewness", "minVolumeMm3", "nonManifoldEdgeCount"]) {
+    if (!Number.isFinite(receipt[metric]) && !failures.some((failure) => failure.metric === metric)) {
+      failures.push({ metric, value: receipt[metric], limit: "finite", hard: false });
+    }
+  }
   if (receipt.negativeVolumeCount !== CFD_ACCEPTANCE.negativeVolumeCount && !failures.some((f) => f.metric === "negativeVolumeCount")) {
     failures.push({ metric: "negativeVolumeCount", value: receipt.negativeVolumeCount, limit: 0, hard: true });
   }
@@ -119,13 +158,14 @@ export function evaluateSolverConvergence(receipt) {
   const failures = [];
   if (!receipt.converged) failures.push("solver marked non-converged");
   if (!(receipt.finalResidual <= CFD_ACCEPTANCE.maxFinalResidual)) failures.push(`final residual ${receipt.finalResidual} exceeds ${CFD_ACCEPTANCE.maxFinalResidual}`);
-  if (!(receipt.iterations > 0)) failures.push("solver has no iterations");
+  if (!(receipt.iterations > 0)) failures.push("solver time-step count is missing or zero");
   return Object.freeze({ version: CFD_SOLVER_RECEIPT_VERSION, pass: failures.length === 0, failures });
 }
 
 export function evaluateAifCoupling(receipt) {
   const failures = [];
   const alignmentErrorS = Math.abs(receipt.timeOffsetS ?? 0);
+  if (receipt.inletTableVerified === false) failures.push("inlet AIF table was not verified against the 0D AIF");
   if (alignmentErrorS > CFD_ACCEPTANCE.cfdTo0dPeakTimeS) failures.push(`AIF time offset ${alignmentErrorS}s exceeds ${CFD_ACCEPTANCE.cfdTo0dPeakTimeS}s`);
   if (receipt.peakTimeErrorS > CFD_ACCEPTANCE.cfdTo0dPeakTimeS) failures.push(`CFD-to-0D peak-time error ${receipt.peakTimeErrorS}s exceeds ${CFD_ACCEPTANCE.cfdTo0dPeakTimeS}s`);
   return Object.freeze({ version: CFD_COUPLING_RECEIPT_VERSION, pass: failures.length === 0, peakTimeErrorS: receipt.peakTimeErrorS, alignmentErrorS, failures });
@@ -156,19 +196,25 @@ export function buildReferenceCase() {
       negativeVolumeCount: run.receipt.mesh.negativeVolumeCount,
       cellCount: run.receipt.mesh.cellCount,
       watertight: run.receipt.mesh.watertight === true,
-      nonManifoldEdgeCount: 0,
-      maxNonOrthogonalityDeg: run.receipt.mesh.maxNonOrthogonalityDeg ?? 0,
+      nonManifoldEdgeCount: run.receipt.mesh.nonManifoldEdgeCount,
+      // A missing metric stays undefined so the gate fails it; it is never
+      // silently read as a perfect zero.
+      maxNonOrthogonalityDeg: run.receipt.mesh.maxNonOrthogonalityDeg,
       maxSkewness: run.receipt.mesh.maxSkewness,
       minVolumeMm3: run.receipt.mesh.minVolumeMm3
     });
     tec = run.tec.map((point) => ({ ...point, aifMgIml: nearestAif(aif, point.timeS) }));
+    const realResidual = run.receipt.solver.finalResidual;
+    if (!Number.isFinite(realResidual)) throw new Error("P5 real receipt is missing a finite solver.finalResidual; refusing to substitute the acceptance limit");
     solver = Object.freeze({
       version: CFD_SOLVER_RECEIPT_VERSION,
       solver: `${CFD_CONTAINER.solver}+${CFD_CONTAINER.scalarTransport}`,
       steady: false,
-      converged: run.receipt.solver.reachedEndTime === true,
-      iterations: tec.length,
-      finalResidual: run.receipt.solver.finalResidual ?? CFD_ACCEPTANCE.maxFinalResidual,
+      // Convergence is the residual criterion AND end-time; end-time alone is not
+      // convergence, and the acceptance limit is never substituted for a value.
+      converged: run.receipt.solver.reachedEndTime === true && realResidual <= CFD_ACCEPTANCE.maxFinalResidual,
+      iterations: Number.isFinite(run.receipt.solver.timeSteps) ? run.receipt.solver.timeSteps : null,
+      finalResidual: realResidual,
       maxCourant: run.receipt.solver.maxCourant,
       executionTimeS: run.receipt.solver.executionTimeS,
       turbulenceModel: "laminar",
@@ -185,10 +231,15 @@ export function buildReferenceCase() {
 
   const meshGate = evaluateCfdMeshReceipt(meshReceipt);
   const cfdPeak = peak(tec, "cfdOutletMgIml");
+  // The inlet-table check is derived from the committed table, so a table
+  // regenerated for another scenario cannot pass the coupling gate.
+  const inletTable = readInletTable(run.inletTable);
+  const inletCheck = run.real ? evaluateInletTableCoupling(aif, inletTable) : Object.freeze({ verified: false, timeOffsetS: 0, peakTimeDeltaS: 0, maxAbsDiffMgIml: null, failures: [] });
   const coupling = Object.freeze({
     version: CFD_COUPLING_RECEIPT_VERSION,
     source: "0d_aif_to_openfoam_scalarTransport_inlet_table",
-    timeOffsetS: 0,
+    timeOffsetS: inletCheck.peakTimeDeltaS,
+    inletTableVerified: inletCheck.verified,
     aifPeakTimeS: aifPeak.timeS,
     cfdPeakTimeS: cfdPeak.timeS,
     peakTimeErrorS: Math.abs(cfdPeak.timeS - aifPeak.timeS),
@@ -245,6 +296,9 @@ export function loadReproducibilityComparison(first) {
   try {
     if (!referenceArtifacts?.receiptRun2) throw new Error("second run not installed");
     const second = typeof referenceArtifacts.receiptRun2 === "string" ? JSON.parse(referenceArtifacts.receiptRun2) : referenceArtifacts.receiptRun2;
+    // Both runs share the same committed inlet table (verified above), so the
+    // outlet peak is normalized by the same AIF peak on each side; the metric
+    // then reflects solver reproducibility rather than a per-run inlet.
     const secondPeakHu = 513.3026 * second.tec.peakMgIml / first.tec.aifPeak.value;
     const comparison = compareCfdRuns(first, { tec: { peakHu: secondPeakHu } });
     return Object.freeze({ ...comparison, firstPeakMgIml: first.tec.cfdPeak.value, secondPeakMgIml: second.tec.peakMgIml, real: true });

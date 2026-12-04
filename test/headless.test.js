@@ -169,6 +169,15 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(await cdp.evaluate("document.getElementById('p5-heading').textContent"), /P5/);
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p5-cfd .p2-figure').length")) >= 5, "P5 CFD gate figures must render");
 
+    // SNR / noise layer renders: the anatomy window and per-condition quality.
+    assert.match(await cdp.evaluate("document.getElementById('iq-heading').textContent"), /SNR/);
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#iq-summary .p2-figure').length")) >= 4, "SNR summary figures must render");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr').length"), 58, "every registered condition must be scored for SNR");
+    // The CO/CBV helper no longer overflows: it uses a short source label and an integer volume.
+    const coCbv = await cdp.evaluate("document.querySelectorAll('#metrics .metric em')[7].textContent");
+    assert.doesNotMatch(coCbv, /estimated_from_demographics/, "the raw CO-source slug must not be shown");
+    assert.match(coCbv, /^\S+ \d+ mL$/, `CO/CBV helper must be short, saw: ${coCbv}`);
+
     // P2 panel renders: regression table rows, mesh-quality figures, nozzle anchor.
     const p2Rows = await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length");
     assert.ok(p2Rows >= 10, `P2 regression table must show >= 10 cases, saw ${p2Rows}`);

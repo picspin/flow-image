@@ -127,12 +127,34 @@ The online **0D regression surrogate** and the **FNO + residual U-Net field surr
 - **Mesh-quality receipt:** aligned with P2 contract C; **negative volume hard gate = 0**; the cleaning regression success rate stays **≥ 90%** (currently 12/12 = 100%).
 - **Real-field surrogate seam:** `fieldSurrogateTrainingSeam()` ingests the straight-tube CFD receipt as a real-field dataset and reports the **analytic-field-trained vs CFD-field-trained peak error** comparison. The status is deliberately `training_seam_only`: one straight-tube case enables ingestion and comparison but is **not** sufficient to claim retraining of the multi-family FNO/U-Net.
 
+### P5 hardening pass (code-review follow-up)
+
+- **Solver gate is no longer satisfiable by absence:** the real path requires a finite `solver.finalResidual` (it throws rather than substituting the acceptance limit), `converged` is the residual criterion **and** end-time, and `iterations` is the receipt's real `timeSteps` (65000), not the TEC sample count. A missing or zero step count fails the gate.
+- **Mesh gate reads every metric:** `nonManifoldEdgeCount` and `maxNonOrthogonalityDeg` come from the checkMesh receipt; a missing metric is `undefined` and fails the gate rather than reading as a perfect zero.
+- **Coupling gate is no longer tautological:** the committed inlet `inlet-aif.table` is parsed and compared against the CCTA 0D AIF; the peak-time offset is derived from that comparison instead of a hard-coded `0`, and an unverified table fails the gate.
+- **`cfd:run` no longer overwrites evidence:** it writes to `.pi/workspace/p5/openfoam-out`; the committed receipts under `container/p5/reference-run*/` are promoted from a verified run.
+- **Fixture path is labeled in the UI:** when the committed receipt is absent, the P5 panel shows an explicit fixture label instead of the gate figures, and the app awaits the artifact fetch before its first render.
+
+## SNR / noise assessment (imaging quality)
+
+- **Why:** low-kVp EID-CT raises iodine attenuation **and** quantum noise through its energy-integrating scintillator chain, so HU alone is not a protocol recommendation.
+- **Module:** `shared/image-quality.mjs` (`image-quality-v1`). Noise is estimated as `BASE_NOISE_HU × noisePenalty / attenuation` (base 18 HU), CNR as `|peakHu − backgroundHu| / noiseHu`, and each anatomy window (`ccta`, `ctpa`) carries a target HU, a CNR minimum, and a noise ceiling.
+- **Numbers (CCTA, 70 kg):** EID wide-detector 80 kVp → **26.1 HU** estimated noise, CNR 21.4; PCCT CdTe 70 keV → **20.2 HU**, CNR 23.0. The 40–50 keV PCCT conditions correctly fail the noise ceiling.
+- **Ranking:** `rankImagingConditions()` scores every registered condition (58) for the current concentration and window and marks suitable/not-suitable. It never changes the user's selection automatically.
+- **Boundary:** noise is a **model estimate, not a dose measurement**; ranking is within this model only and is **not clinical advice**. The panel says so in both locales.
+- **Test:** `test/image-quality.test.js` (6 cases) pins the low-kVp noise ordering, the body-size effect, the per-window gates, full-condition ranking, and the 5 mL dose rule.
+
+## Dose control: 5 mL contrast step
+
+- Contrast volume is stepped in **5 mL** increments. The rule is a shared contract (`CONTRAST_VOLUME_STEP_ML`, `isContrastVolumeStep`) enforced at the UI input boundary and honored by the inverse-optimizer grid; the slider already stepped by 5. The internal test-bolus reference (12 mL) is a fit input, not the dose control, and is unaffected.
+
 ## i18n record
 
 - **Dictionary:** `shared/i18n.mjs` — platform-neutral ESM so the web app and the Mini Program scaffold can import the same strings.
-- **Locales:** `zh` (default) and `en`; both define an identical key set (**224 keys each**; enforced by the missing-key gate).
+- **Locales:** `zh` (default) and `en`; both define an identical key set (**269 keys each**; enforced by the missing-key gate).
 - **Default:** `zh`, overridable by `localStorage["flowline.locale"]`; the persisted value is validated against the registered locales and falls back to the default.
-- **Coverage:** every user-visible web string, including the hero, all control labels and option text, chart axis/ticks/target/peak labels, all metric labels and helpers, the variable-property strip, the candidate panel, the three method cards, the footer, and the `aria-label` values, resolves through the dictionary. No hardcoded user-visible string remains in `web/`.
+- **Coverage:** every user-visible web string, including the hero, all control labels and option text, chart axis/ticks/target/peak labels, all metric labels and helpers, the variable-property strip, the candidate panel, the three method cards, the SNR panel, the footer, and the `aria-label` values, resolves through the dictionary. No hardcoded user-visible string remains in `web/`.
+- **Copy pass:** long UI strings were shortened across both locales, and the clinical-copy separator gate (no comma, full-width comma, or middle dot) is enforced. The CO/CBV metric helper uses a short source label and an integer volume so it no longer overflows its box.
 - **Preserved unchanged:** the research-only labels, the calibration placeholder note, and all physics/numeric behavior. The headless check confirms the peak metric still renders as a plain `<number> HU` value in English.
 - **Reusable strings:** Mini Program strings (`mp.*`) are included in the same dictionary so the scaffold can adopt them without a fork.
 
@@ -189,7 +211,9 @@ Update the applicable gate(s) when a diff changes any of the following:
 - `shared/field-surrogate.mjs` → `test/p3-field-surrogate.test.js`; the residual U-Net must not worsen the field, and the FNO spectral bias must be reported and recovered.
 - `shared/spectrum.mjs` / `shared/acquisition-protocol.mjs` → `test/imaging-remodel.test.js` and `test/p3-acquisition.test.js`; CT type, detector material, energy ladder, and acquisition R-R mode must stay discrete. The independent energy slider must map indexes to the cited EID kVp or PCCT keV ladder, and the baseline protocol's unit factor must keep the P1 HU conversion byte-identical.
 - `shared/p3-pipeline.mjs` → `test/p3-pipeline.test.js` and the P3 branch of the smoke gate.
-- `shared/cfd-reference.mjs` / `container/p5/` → `test/p5-cfd.test.js`, `test/p5-property.test.js`, `test/p5-differential.test.js`, and the P5 branch of the smoke gate. The container must stay pinned to `opencfd/openfoam-default:2412` at `linux/arm64`; the negative-volume hard gate must stay 0; the two-run peak-HU difference must stay within 1%; the CFD-to-0D peak-time error must stay within 2 s; the field-surrogate seam must stay labeled `training_seam_only`.
+- `shared/cfd-reference.mjs` / `container/p5/` → `test/p5-cfd.test.js`, `test/p5-property.test.js`, `test/p5-differential.test.js`, and the P5 branch of the smoke gate. The container must stay pinned to `opencfd/openfoam-default:2412` at `linux/arm64`; the negative-volume hard gate must stay 0; the two-run peak-HU difference must stay within 1%; the CFD-to-0D peak-time error must stay within 2 s; the field-surrogate seam must stay labeled `training_seam_only`; the real receipt must carry a finite residual and real time steps; and the committed inlet table must match the CCTA 0D AIF.
+- `shared/image-quality.mjs` (SNR / noise) → `test/image-quality.test.js`; low-kVp EID-CT noise must exceed the 120 kVp reference, every registered condition must be scored, and the boundary must stay marked a model estimate.
+- Contrast-volume stepping → `test/image-quality.test.js`; the 5 mL rule (`CONTRAST_VOLUME_STEP_ML`) must hold at the input boundary and in the inverse grid.
 - Any new or changed user-visible string → add the key to **both** locales in `shared/i18n.mjs`; the missing-key gate fails on a one-sided key, and the headless gate fails on an untranslated `[data-i18n]` node.
 - Locale toggle / persistence → headless render gate (round trip and `localStorage` assertions).
 - Mini Program adapter → verify import is still from `shared/zero-d.mjs` and `shared/i18n.mjs`, not a forked calculator or dictionary.

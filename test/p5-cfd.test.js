@@ -16,6 +16,8 @@ import {
   fieldSurrogateTrainingSeam,
   loadReferenceRun,
   readCfdTec,
+  readInletTable,
+  evaluateInletTableCoupling,
   runReferenceCase,
   validateContainerBuildReceipt
 } from "../shared/cfd-reference.mjs";
@@ -90,6 +92,29 @@ test("P5 keeps the frozen P1/P2 HU baselines untouched", () => {
   assert.equal(result.regression.p1PcctCdte70PeakHu, 513.3026);
   assert.equal(result.regression.p1Eid80PeakHu, 741.0932);
   assert.equal(result.id, CFD_REFERENCE_CASE_ID);
+});
+
+test("P5 real receipt requires finite mesh and solver evidence", () => {
+  const result = buildReferenceCase();
+  assert.equal(result.mesh.receipt.nonManifoldEdgeCount, 0);
+  assert.ok(Number.isFinite(result.mesh.receipt.maxNonOrthogonalityDeg));
+  assert.ok(Number.isFinite(result.mesh.receipt.minVolumeMm3));
+  assert.ok(Number.isFinite(result.solver.finalResidual));
+  assert.ok(result.solver.iterations > 0, "real receipt must report solver time steps, not TEC samples");
+  assert.equal(evaluateSolverConvergence({ ...result.solver, finalResidual: undefined, converged: true }).pass, false, "missing residual must fail");
+});
+
+test("P5 committed inlet table matches the CCTA 0D AIF", () => {
+  const result = buildReferenceCase();
+  const run = loadReferenceRun();
+  if (!run.real) return;
+  const table = readInletTable(run.inletTable);
+  const aif = result.tec.points.map((point) => ({ timeS: point.timeS, aifMgIml: point.aifMgIml }));
+  const check = evaluateInletTableCoupling(aif, table);
+  assert.equal(check.verified, true);
+  assert.equal(check.failures.length, 0);
+  assert.ok(check.maxAbsDiffMgIml <= 1e-3);
+  assert.equal(result.coupling.inletTableVerified, true);
 });
 
 test("P5 consumes the committed real container run when present, never passing off a fixture as CFD", () => {

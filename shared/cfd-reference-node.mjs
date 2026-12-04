@@ -17,5 +17,6 @@ function tryRead(path) {
 const receipt = tryRead(`${RUN_1}receipt.json`);
 const tecCsv = tryRead(`${RUN_1}cfd-tec.csv`);
 const receiptRun2 = tryRead(`${RUN_2}receipt.json`);
+const inletTable = tryRead(fileURLToPath(new URL("../container/p5/case/0/inlet-aif.table", import.meta.url)));
 
-setReferenceArtifacts({ receipt, tecCsv, receiptRun2 });
+setReferenceArtifacts({ receipt, tecCsv, receiptRun2, inletTable });

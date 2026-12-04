@@ -1,8 +1,9 @@
 import {
-  CATHETERS, CONTRAST_AGENTS, EVALUATION_CONDITIONS, IMAGING_CONDITIONS,
-  createDefaultInput, estimateCoLMin, optimizeProtocol, simulate
+  CATHETERS, CONTRAST_AGENTS, CONTRAST_VOLUME_STEP_ML, EVALUATION_CONDITIONS, IMAGING_CONDITIONS,
+  createDefaultInput, estimateCoLMin, isContrastVolumeStep, optimizeProtocol, simulate
 } from "../shared/zero-d.mjs";
-import { CROSS_VENDOR_DEMO_CONDITION_IDS, energyLadderRange, listCtTypes, resolveImagingConditionId } from "../shared/imaging.mjs";
+import { CROSS_VENDOR_DEMO_CONDITION_IDS, energyLadderRange, listCtTypes, patientAttenuationFactor, resolveImagingConditionId } from "../shared/imaging.mjs";
+import { assessImageQuality, rankImagingConditions } from "../shared/image-quality.mjs";
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
@@ -13,8 +14,8 @@ import { buildReferenceCase, evaluateAifCoupling, evaluateSolverConvergence, fie
 // the contract on its labeled fallback, so the page still renders.
 async function loadP5Artifacts() {
   const fetchText = async (path) => { try { const response = await fetch(path, { cache: "no-store" }); return response.ok ? await response.text() : null; } catch { return null; } };
-  const [receipt, tecCsv, receiptRun2] = await Promise.all([fetchText("./p5/receipt.json"), fetchText("./p5/cfd-tec.csv"), fetchText("./p5/receipt-run2.json")]);
-  setReferenceArtifacts({ receipt, tecCsv, receiptRun2 });
+  const [receipt, tecCsv, receiptRun2, inletTable] = await Promise.all([fetchText("./p5/receipt.json"), fetchText("./p5/cfd-tec.csv"), fetchText("./p5/receipt-run2.json"), fetchText("./p5/inlet-aif.table")]);
+  setReferenceArtifacts({ receipt, tecCsv, receiptRun2, inletTable });
 }
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
 
@@ -127,6 +128,10 @@ function formatted(n, digits = 1) { return Number(n).toFixed(digits).replace(/\.
 
 function readInput() {
   const scenario = $("scenario").value;
+  // The dose control is 5 mL stepped; the slider enforces it and this guards the
+  // contract if the DOM is driven programmatically.
+  const contrastVolumeMl = number("contrast-volume");
+  if (!isContrastVolumeStep(contrastVolumeMl)) throw new Error(`contrast volume ${contrastVolumeMl} mL is not a ${CONTRAST_VOLUME_STEP_ML} mL step`);
   const coSource = $("co-source").value;
   const patient = {
     sex: $("sex").value, heightCm: number("height"), weightKg: number("weight"), ageY: number("age"),
@@ -134,7 +139,7 @@ function readInput() {
   };
   return {
     scenario, evaluationId: scenario, imagingId: selectedImagingId(), agentId: $("agent").value,
-    temperatureC: number("temperature"), rateMlS: number("rate"), contrastVolumeMl: number("contrast-volume"),
+    temperatureC: number("temperature"), rateMlS: number("rate"), contrastVolumeMl,
     salineVolumeMl: number("saline-volume"), catheter: CATHETERS[$("catheter").value], patient, durationS: 65, timestepS: 0.25
   };
 }
@@ -203,14 +208,14 @@ function renderMetrics(result) {
     metric(t("metric.targetWindow"), `${formatted(m.timeAboveTargetS)} s`, t("metric.targetWindowHelper", { target: m.targetHu })),
     metric(t("metric.totalIodine"), `${formatted(m.totalIodineG)} gI`, t("metric.totalIodineHelper")),
     metric(t("metric.effectiveRate"), `${formatted(m.effectiveContrastRateMlS, 2)} mL/s`, result.phasePlan[0].limited ? t("metric.rateClamped") : t("metric.rateConstant")),
-    metric(t("metric.systemPressure"), `${formatted(p.totalPsi)} psi`, t("metric.systemPressureHelper", { catheter: formatted(p.catheterPsi), extension: formatted(p.extensionPsi), minor: formatted(p.minorPsi) }), pressureTone),
+    metric(t("metric.systemPressure"), `${formatted(p.totalPsi)} psi`, t("metric.systemPressureHelper", { catheter: formatted(p.catheterPsi) }), pressureTone),
     metric(t("metric.cnrProxy"), `${formatted(m.cnrProxyAtPeak)}`, t("metric.cnrHelper", { reference: result.metadata.imaging.cnrReferenceMin }), cnrTone),
-    metric(t("metric.coCbv"), `${formatted(result.coLMin, 1)} L/min`, t("metric.coCbvHelper", { source: result.metadata.coSource, cbv: formatted(result.centralBloodVolumeMl), basis: result.metadata.cbvBasis }))
+    metric(t("metric.coCbv"), `${formatted(result.coLMin, 1)} L/min`, t("metric.coCbvHelper", { source: t(`metric.coSource.${result.metadata.coSource}`), cbv: formatted(Math.round(result.centralBloodVolumeMl)) }))
   ].join("");
   $("property-state").innerHTML = [
     `<span>${t("property.contrastViscosity", { value: formatted(result.phasePlan[0].viscosityMpaS, 2), temp: result.metadata.contrast.temperatureC })}</span>`,
     `<span>${t("property.contrastDensity", { value: formatted(result.phasePlan[0].densityKgM3) })}</span>`,
-    `<span>${t("property.salineViscosity", { regime: m.salinePressure.catheterRegime })}</span>`,
+    `<span>${t("property.salineViscosity", { regime: t(`regime.${m.salinePressure.catheterRegime}`) })}</span>`,
     `<span>${result.phasePlan[0].limited ? t("property.phaseClamped") : t("property.phaseBelow")}</span>`
   ].join("");
   $("contract").textContent = JSON.stringify({
@@ -225,10 +230,40 @@ function renderMetrics(result) {
   $("phase-saline").textContent = t("phase.saline", { duration: formatted(result.phasePlan[1].durationS) });
 }
 
+// SNR / noise layer: HU alone is not a protocol recommendation, so this panel
+// pairs the current condition's estimated noise and CNR with the anatomy window
+// and ranks the discrete conditions within this model.
+function renderImageQuality(result) {
+  const evaluationId = result.metadata.evaluation.id;
+  const attenuation = patientAttenuationFactor({ weightKg: result.input.patient.weightKg, detectorType: result.metadata.imaging.detectorType });
+  const assessment = assessImageQuality({ peakHu: result.metrics.peakHu, imaging: result.metadata.imaging, evaluationId, attenuation });
+  const ranked = rankImagingConditions({ peakRoiMgMl: result.metrics.peakRoiMgMl, evaluationId, weightKg: result.input.patient.weightKg });
+  const best = ranked[0];
+  // Labels are built from the localized CT-type name plus the registry spectrum,
+  // so every registered condition renders without a per-condition locale key.
+  const conditionLabel = (row) => `${t(`ctType.${row.ctType}`)} ${row.spectrum}`;
+  $("iq-summary").innerHTML = [
+    figure(t("iq.noise"), `${formatted(assessment.noiseHu)} HU`),
+    figure(t("iq.cnr"), formatted(assessment.cnr)),
+    figure(t("iq.window"), EVALUATION_CONDITIONS[evaluationId].label),
+    figure(t("iq.recommended"), conditionLabel(best)),
+    figure(t("iq.gateHu"), assessment.huPass ? t("iq.pass") : t("iq.fail")),
+    figure(t("iq.gateCnr"), assessment.cnrPass ? t("iq.pass") : t("iq.fail")),
+    figure(t("iq.gateNoise"), assessment.noisePass ? t("iq.pass") : t("iq.fail"))
+  ].join("");
+  $("iq-table-body").innerHTML = ranked.map((row) => `<tr>
+    <td>${conditionLabel(row)}</td>
+    <td>${formatted(row.noiseHu)}</td>
+    <td>${formatted(row.cnr)}</td>
+    <td class="${row.pass ? "ok" : "bad"}">${row.pass ? t("iq.suitable") : t("iq.notSuitable")}</td>
+  </tr>`).join("");
+}
+
 function refresh() {
   const input = readInput(); updateControls(input);
   // update after CO fallback changes its UI slider
   const result = simulate(readInput()); drawChart(result); renderMetrics(result);
+  renderImageQuality(result);
   renderCrossVendorDemo();
   renderP2Panel();
   renderP5Panel();
@@ -340,6 +375,9 @@ function renderP5Panel() {
   const coupling = evaluateAifCoupling(result.coupling);
   const training = fieldSurrogateTrainingSeam(result);
   const repro = loadReproducibilityComparison(result);
+  // A fixture run is never presented as a CFD solve: the gates are replaced by
+  // an explicit provenance label when the committed receipt is absent.
+  if (!result.provenance.real) { $("p5-cfd").innerHTML = `<p class="p2-boundary">${t("p5.fixtureOnly")}</p>`; return; }
   $("p5-cfd").innerHTML = [
     figure(t("p5.meshGate"), String(result.mesh.receipt.negativeVolumeCount)),
     figure(t("p5.solverGate"), solver.pass ? t("p5.pass") : t("p5.fail")),
@@ -450,8 +488,9 @@ for (const button of document.querySelectorAll("[data-locale]")) {
 // Expose a tiny hook so an automated headless check can switch language and read back.
 globalThis.__flowline = { setLocale, getLocale: () => locale, refresh };
 
+// Load the committed CFD artifacts before the first render so the P5 panel is
+// never briefly shown as a fixture. A failed fetch leaves the labeled fallback.
+await loadP5Artifacts();
 initOptionLists();
 applyStaticText();
 refresh();
-// Re-render the P5 panel once the committed CFD artifacts have arrived.
-loadP5Artifacts().then(() => renderP5Panel());

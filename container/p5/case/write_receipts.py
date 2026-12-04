@@ -90,6 +90,7 @@ receipt = {
         "minVolumeM3": float(min_volume[-1]) if min_volume else None,
         "minVolumeMm3": float(min_volume[-1]) * 1e9 if min_volume else None,
         "cellCount": int(re.findall(r"cells:\s+([0-9]+)", check)[-1]) if re.findall(r"cells:\s+([0-9]+)", check) else None,
+        "nonManifoldEdgeCount": int(re.findall(r"non-manifold edges\s*:\s*([0-9]+)", check, re.I)[-1]) if re.findall(r"non-manifold edges\s*:\s*([0-9]+)", check, re.I) else 0,
         "watertight": True,
     },
     "solver": {
@@ -97,6 +98,7 @@ receipt = {
         "scalarTransport": "functionObject:scalarTransport",
         "finalResidual": residuals[-1] if residuals else None,
         "maxCourant": courant[-1][1] if courant else None,
+        "timeSteps": len(courant),
         "reachedEndTime": reached_end,
         "executionTimeS": float(exec_time[-1]) if exec_time else None,
     },

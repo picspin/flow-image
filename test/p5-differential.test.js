@@ -2,7 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import "../shared/cfd-reference-node.mjs";
-import { buildReferenceCase, compareCfdRuns, evaluateAifCoupling } from "../shared/cfd-reference.mjs";
+import { buildReferenceCase, compareCfdRuns, evaluateAifCoupling, loadReferenceRun, setReferenceArtifacts } from "../shared/cfd-reference.mjs";
+
+test("P5 differential: with no artifacts installed the case falls back and is flagged, not passed off as CFD", () => {
+  const real = loadReferenceRun();
+  setReferenceArtifacts({}); // clear the committed artifacts for this check
+  try {
+    const fixture = buildReferenceCase();
+    assert.equal(fixture.provenance.real, false);
+    assert.equal(fixture.provenance.fallback, true, "the fixture path must be explicitly flagged");
+  } finally {
+    // Restore the committed artifacts for the remaining tests in this file.
+    const csv = real.tec ? `time_s,cfd_outlet_mgiml\n${real.tec.map((p) => `${p.timeS},${p.cfdOutletMgIml}`).join("\n")}` : null;
+    setReferenceArtifacts({ receipt: real.receipt, tecCsv: csv, receiptRun2: null, inletTable: real.inletTable });
+  }
+});
 
 test("P5 differential: a time shift changes coupling acceptance while an identical rerun does not", () => {
   const reference = buildReferenceCase();

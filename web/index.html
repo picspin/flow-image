@@ -107,6 +107,7 @@
           <thead><tr><th data-i18n="iq.colCondition"></th><th data-i18n="iq.colNoise"></th><th data-i18n="iq.colCnr"></th><th data-i18n="iq.colVerdict"></th></tr></thead>
           <tbody id="iq-table-body"></tbody>
         </table>
+        <button type="button" id="iq-toggle" class="table-toggle" aria-expanded="false"></button>
       </div>
       <p class="p2-boundary" data-i18n="iq.boundary"></p>
     </section>
@@ -119,14 +120,17 @@
       <p class="lede" data-i18n="p1.lede"></p>
       <svg id="p1-chart" viewBox="0 0 920 360" role="img" data-i18n-attr="aria-label:p1.chartAria"></svg>
       <div class="p1-stage" id="p1-stage"></div>
-      <div class="p1-table-wrap">
-        <h3 data-i18n="p1.tableHeading"></h3>
-        <table class="p1-table">
-          <thead><tr><th data-i18n="p1.colCondition"></th><th data-i18n="p1.colSlope"></th><th data-i18n="p1.colPeakHu"></th><th data-i18n="p1.colPeakTime"></th><th data-i18n="p1.colCnr"></th><th data-i18n="p1.colNoise"></th></tr></thead>
-          <tbody id="p1-table-body"></tbody>
-        </table>
-        <p class="p1-placeholder" data-i18n="p1.placeholder"></p>
-      </div>
+      <details class="detail-fold">
+        <summary data-i18n="detail.show"></summary>
+        <div class="p1-table-wrap">
+          <h3 data-i18n="p1.tableHeading"></h3>
+          <table class="p1-table">
+            <thead><tr><th data-i18n="p1.colCondition"></th><th data-i18n="p1.colSlope"></th><th data-i18n="p1.colPeakHu"></th><th data-i18n="p1.colPeakTime"></th><th data-i18n="p1.colCnr"></th><th data-i18n="p1.colNoise"></th></tr></thead>
+            <tbody id="p1-table-body"></tbody>
+          </table>
+          <p class="p1-placeholder" data-i18n="p1.placeholder"></p>
+        </div>
+      </details>
     </section>
 
     <section class="p2-panel" aria-labelledby="p2-heading">
@@ -139,10 +143,13 @@
           <h3 data-i18n="p2.cleaningHeading"></h3>
           <div id="p2-cleaning" class="p2-figures"></div>
           <h4 data-i18n="p2.regressionHeading"></h4>
-          <table class="p2-table">
-            <thead><tr><th data-i18n="p2.colCase"></th><th data-i18n="p2.colDefect"></th><th data-i18n="p2.colResult"></th></tr></thead>
-            <tbody id="p2-regression-body"></tbody>
-          </table>
+          <details class="detail-fold">
+            <summary data-i18n="detail.show"></summary>
+            <table class="p2-table">
+              <thead><tr><th data-i18n="p2.colCase"></th><th data-i18n="p2.colDefect"></th><th data-i18n="p2.colResult"></th></tr></thead>
+              <tbody id="p2-regression-body"></tbody>
+            </table>
+          </details>
         </div>
         <div class="p2-card">
           <h3 data-i18n="p2.variableHeading"></h3>
@@ -177,31 +184,52 @@
           <div id="p3-surrogate" class="p2-figures"></div>
           <h4 data-i18n="p3.inverseHeading"></h4>
           <div id="p3-inverse" class="p2-figures"></div>
-          <table class="p2-table">
-            <thead><tr><th data-i18n="p3.colCaseId"></th><th data-i18n="p3.colFeasible"></th><th data-i18n="p3.colPeak"></th><th data-i18n="p3.colRounds"></th></tr></thead>
-            <tbody id="p3-inverse-body"></tbody>
-          </table>
+          <details class="detail-fold">
+            <summary data-i18n="detail.show"></summary>
+            <table class="p2-table">
+              <thead><tr><th data-i18n="p3.colCaseId"></th><th data-i18n="p3.colFeasible"></th><th data-i18n="p3.colPeak"></th><th data-i18n="p3.colRounds"></th></tr></thead>
+              <tbody id="p3-inverse-body"></tbody>
+            </table>
+          </details>
         </div>
         <div class="p2-card">
           <h3 data-i18n="p3.calibrationHeading"></h3>
           <div id="p3-calibration" class="p2-figures"></div>
           <h3 data-i18n="p3.fieldHeading"></h3>
           <div id="p3-field-route" class="p2-figures"></div>
-          <table class="p2-table">
-            <thead><tr><th data-i18n="p3.colFamily"></th><th data-i18n="p3.colFnoErr"></th><th data-i18n="p3.colHybridErr"></th><th data-i18n="p3.colRecovered"></th></tr></thead>
-            <tbody id="p3-field-body"></tbody>
-          </table>
+          <details class="detail-fold">
+            <summary data-i18n="detail.show"></summary>
+            <table class="p2-table">
+              <thead><tr><th data-i18n="p3.colFamily"></th><th data-i18n="p3.colFnoErr"></th><th data-i18n="p3.colHybridErr"></th><th data-i18n="p3.colRecovered"></th></tr></thead>
+              <tbody id="p3-field-body"></tbody>
+            </table>
+          </details>
           <h3 data-i18n="p3.acquisitionHeading"></h3>
           <p class="lede" data-i18n="p3.acquisitionLede"></p>
           <div id="p3-acquisition" class="p2-figures"></div>
-          <table class="p2-table">
-            <thead><tr><th data-i18n="p3.colProtocol"></th><th data-i18n="p3.colOemClass"></th><th data-i18n="p3.colSpectrum"></th><th data-i18n="p3.colAcqMode"></th><th data-i18n="p3.colHuFactor"></th></tr></thead>
-            <tbody id="p3-acquisition-body"></tbody>
-          </table>
+          <details class="detail-fold">
+            <summary data-i18n="detail.show"></summary>
+            <table class="p2-table">
+              <thead><tr><th data-i18n="p3.colProtocol"></th><th data-i18n="p3.colOemClass"></th><th data-i18n="p3.colSpectrum"></th><th data-i18n="p3.colAcqMode"></th><th data-i18n="p3.colHuFactor"></th></tr></thead>
+              <tbody id="p3-acquisition-body"></tbody>
+            </table>
+          </details>
         </div>
       </div>
       <p class="p2-boundary" data-i18n="p3.boundary"></p>
       <p class="p1-placeholder" data-i18n="p3.placeholder"></p>
+    </section>
+
+    <section class="p2-panel" aria-labelledby="export-heading">
+      <div class="panel-title"><div><h2 id="export-heading" data-i18n="export.heading"></h2></div></div>
+      <p class="lede" data-i18n="export.lede"></p>
+      <div class="export-bar">
+        <span data-i18n="export.detail"></span>
+        <button type="button" id="export-json" data-i18n="export.json"></button>
+        <button type="button" id="export-markdown" data-i18n="export.markdown"></button>
+        <button type="button" id="export-csv" data-i18n="export.csv"></button>
+        <output id="export-status" aria-live="polite"></output>
+      </div>
     </section>
   </main>
   <footer><span data-i18n="footer.text"></span></footer>

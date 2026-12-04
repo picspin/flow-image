@@ -173,15 +173,45 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(await cdp.evaluate("document.getElementById('iq-heading').textContent"), /SNR/);
     assert.ok((await cdp.evaluate("document.querySelectorAll('#iq-summary .p2-figure').length")) >= 4, "SNR summary figures must render");
     assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr').length"), 58, "every registered condition must be scored for SNR");
+    // Unsuitable conditions are folded: they are in the DOM but hidden until the
+    // toggle is used, so the page body is not dominated by a long failing list.
+    const folded = await cdp.evaluate("document.querySelectorAll('#iq-table-body tr.iq-folded').length");
+    assert.ok(folded > 0, "the SNR table must fold its unsuitable conditions");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr.iq-folded:not([hidden])').length"), 0, "folded rows must start hidden");
+    const toggleLabel = await cdp.evaluate("document.getElementById('iq-toggle').textContent");
+    assert.match(toggleLabel, /展开 \d+ 项/, `toggle must name the folded count, saw: ${toggleLabel}`);
+    await cdp.evaluate("document.getElementById('iq-toggle').click()");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr.iq-folded:not([hidden])').length"), folded, "the toggle must reveal every folded row");
+    assert.equal(await cdp.evaluate("document.getElementById('iq-toggle').getAttribute('aria-expanded')"), "true");
+    await cdp.evaluate("document.getElementById('iq-toggle').click()");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr.iq-folded:not([hidden])').length"), 0, "the toggle must fold them back");
     // The CO/CBV helper no longer overflows: it uses a short source label and an integer volume.
     const coCbv = await cdp.evaluate("document.querySelectorAll('#metrics .metric em')[7].textContent");
     assert.doesNotMatch(coCbv, /estimated_from_demographics/, "the raw CO-source slug must not be shown");
     assert.match(coCbv, /^\S+ \d+ mL$/, `CO/CBV helper must be short, saw: ${coCbv}`);
 
+    // Evidence export: the detailed tables converge into one downloadable document.
+    assert.match(await cdp.evaluate("document.getElementById('export-heading').textContent"), /证据包/);
+    const bundleShape = await cdp.evaluate("(() => { const b = globalThis.__flowline.buildEvidence(); return b && { sections: b.sections.length, tables: b.tables.length, scenario: b.scenario, boundary: b.boundary.length }; })()");
+    assert.ok(bundleShape, "the evidence bundle must build in the browser");
+    assert.ok(bundleShape.sections >= 8, `evidence bundle must cover every panel, saw ${bundleShape.sections} sections`);
+    assert.ok(bundleShape.tables >= 6, `evidence bundle must carry the detailed tables, saw ${bundleShape.tables} tables`);
+    assert.equal(bundleShape.scenario, "ccta");
+    assert.ok(bundleShape.boundary >= 4, "every panel boundary must travel with the evidence");
+    const csvHead = await cdp.evaluate("globalThis.__flowline.renderEvidence(globalThis.__flowline.buildEvidence(), 'csv').split('\\n')[0]");
+    assert.equal(csvHead, "section,item,value,unit,note");
+    // Clicking the CSV button downloads a file and reports it.
+    const download = await cdp.evaluate("(async () => { const button = document.getElementById('export-csv'); button.click(); await new Promise((r) => setTimeout(r, 80)); return document.getElementById('export-status').textContent; })()");
+    assert.match(download, /\.csv$/, `export must report the downloaded file, saw: ${download}`);
+    // The detailed engineering tables are folded, not expanded, by default.
+    const folds = await cdp.evaluate("[...document.querySelectorAll('details.detail-fold')].map((d) => d.open)");
+    assert.ok(folds.length >= 5, `the detailed tables must be foldable, saw ${folds.length}`);
+    assert.deepEqual([...new Set(folds)], [false], "the detailed tables must start folded");
+
     // P2 panel renders: regression table rows, mesh-quality figures, nozzle anchor.
     const p2Rows = await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length");
     assert.ok(p2Rows >= 10, `P2 regression table must show >= 10 cases, saw ${p2Rows}`);
-    assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "网格与流动检查");
+    assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "计算质量核查");
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-nozzle .p2-figure').length")) >= 3, "P2 nozzle anchor must render");
 
     // P3 panel renders: surrogate gate figures, inverse case rows, field families.
@@ -221,7 +251,7 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.equal(await cdp.evaluate("document.getElementById('tube-voltage-out').textContent"), zhEnergyOut, "locale switch changed selected energy");
 
     // P2 panel also re-renders in English.
-    assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "Mesh and flow checks");
+    assert.equal(await cdp.evaluate("document.getElementById('p2-heading').textContent"), "Computational quality checks");
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length")) >= 10, "P2 table must survive the locale switch");
 
     // P3 panel also re-renders in English.

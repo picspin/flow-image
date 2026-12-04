@@ -296,12 +296,16 @@ export function loadReproducibilityComparison(first) {
   try {
     if (!referenceArtifacts?.receiptRun2) throw new Error("second run not installed");
     const second = typeof referenceArtifacts.receiptRun2 === "string" ? JSON.parse(referenceArtifacts.receiptRun2) : referenceArtifacts.receiptRun2;
-    // Both runs share the same committed inlet table (verified above), so the
-    // outlet peak is normalized by the same AIF peak on each side; the metric
-    // then reflects solver reproducibility rather than a per-run inlet.
-    const secondPeakHu = 513.3026 * second.tec.peakMgIml / first.tec.aifPeak.value;
-    const comparison = compareCfdRuns(first, { tec: { peakHu: secondPeakHu } });
-    return Object.freeze({ ...comparison, firstPeakMgIml: first.tec.cfdPeak.value, secondPeakMgIml: second.tec.peakMgIml, real: true });
+    // Each run is normalized by the inlet AIF peak it was actually driven by.
+    // Both runs use the same committed inlet table (the same image), and the
+    // coupling gate verifies that table against the 0D AIF, so the shared inlet
+    // peak is the real per-run inlet rather than a stand-in for run 1 only.
+    const inletTable = readInletTable(referenceArtifacts.inletTable);
+    const sharedAifPeak = inletTable ? peak(inletTable, "mgIml").value : first.tec.aifPeak.value;
+    const firstPeakHu = 513.3026 * first.tec.cfdPeak.value / sharedAifPeak;
+    const secondPeakHu = 513.3026 * second.tec.peakMgIml / sharedAifPeak;
+    const comparison = compareCfdRuns({ tec: { peakHu: firstPeakHu } }, { tec: { peakHu: secondPeakHu } });
+    return Object.freeze({ ...comparison, firstPeakMgIml: first.tec.cfdPeak.value, secondPeakMgIml: second.tec.peakMgIml, sharedAifPeak, real: true });
   } catch {
     return null;
   }
@@ -318,19 +322,25 @@ export function fieldSurrogateTrainingSeam(result = buildReferenceCase()) {
   // Fixed least-squares amplitude calibration against the real-field receipt.
   // This is intentionally a seam, not a claim that the P3 analytic FNO has been
   // retrained on a broad CFD corpus after one straight-tube case.
-  const analyticPeak = result.tec.aifPeak.value;
-  const analyticFieldTrainedPeakError = Math.abs(analyticPeak - cfdPeak) / cfdPeak;
+  const aifPeak = result.tec.aifPeak.value;
+  // The 0D curve used unchanged as a CFD prediction (no calibration at all).
+  const uncorrectedPeakError = Math.abs(aifPeak - cfdPeak) / cfdPeak;
   // Least-squares amplitude scale s minimising sum (s*aif - cfd)^2 over the
-  // sampled curves; the CFD-trained peak is then s * aifPeak. This is in-sample
-  // on one straight-tube case, so it reports the seam, not a generalisation claim.
+  // sampled curves; the amplitude-corrected peak is then s * aifPeak.
   let num = 0;
   let den = 0;
   for (const point of tec) { num += point.aifMgIml * point.cfdOutletMgIml; den += point.aifMgIml * point.aifMgIml; }
   const scale = den > 0 ? num / den : 1;
-  const cfdFieldTrainedPeakError = Math.abs(scale * analyticPeak - cfdPeak) / cfdPeak;
+  const amplitudeCorrectedPeakError = Math.abs(scale * aifPeak - cfdPeak) / cfdPeak;
   return Object.freeze({
     realFieldDataset: Object.freeze({ available: true, source: result.provenance.real ? "p5_straight_tube_openfoam_receipt" : "p5_straight_tube_fixture", format: "csv", path: result.artifacts.tecPath, caseId: result.id, samples: tec.length, real: result.provenance.real }),
-    comparison: Object.freeze({ analyticFieldTrainedPeakError, cfdFieldTrainedPeakError, calibration: "straight_tube_peak_amplitude_least_squares", status: "training_seam_only" }),
-    boundary: "One straight-tube real-field receipt enables ingestion and peak comparison. It is not sufficient to claim retraining of the multi-family FNO/U-Net."
+    comparison: Object.freeze({
+      uncorrectedPeakError, amplitudeCorrectedPeakError,
+      // The amplitude scale is fit and scored on the same single curve, so the
+      // corrected error is in-sample and is not a generalisation result.
+      inSample: true, fitCaseCount: 1,
+      calibration: "straight_tube_peak_amplitude_least_squares", status: "training_seam_only"
+    }),
+    boundary: "One straight-tube real-field receipt enables ingestion and an in-sample amplitude comparison. It is not sufficient to claim retraining of the multi-family FNO/U-Net."
   });
 }

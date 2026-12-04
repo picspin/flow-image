@@ -18,6 +18,7 @@ async function loadP5Artifacts() {
   setReferenceArtifacts({ receipt, tecCsv, receiptRun2, inletTable });
 }
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
+import { buildEvidenceBundle, evidenceFileName, listEvidenceFormats, renderEvidence } from "../shared/evidence-export.mjs";
 
 const $ = (id) => document.getElementById(id);
 const defaults = createDefaultInput();
@@ -25,6 +26,9 @@ const STORAGE_KEY = "flowline.locale";
 let locale = readStoredLocale();
 let t = createTranslator(locale);
 let candidateInput = null;
+// The last computed report objects, kept so the evidence export describes the
+// same numbers the page is showing instead of recomputing a second time.
+const lastReport = { result: null, imageQuality: null, p1: null, p2: null, p3: null, p5: null };
 
 function readStoredLocale() {
   try {
@@ -251,18 +255,31 @@ function renderImageQuality(result) {
     figure(t("iq.gateCnr"), assessment.cnrPass ? t("iq.pass") : t("iq.fail")),
     figure(t("iq.gateNoise"), assessment.noisePass ? t("iq.pass") : t("iq.fail"))
   ].join("");
-  $("iq-table-body").innerHTML = ranked.map((row) => `<tr>
+  // Suitable conditions stay visible; unsuitable ones are folded behind a
+  // toggle so the page is not dominated by a long failing list.
+  const rowHtml = (row, folded) => `<tr${folded ? ' class="iq-folded" hidden' : ""}>
     <td>${conditionLabel(row)}</td>
     <td>${formatted(row.noiseHu)}</td>
     <td>${formatted(row.cnr)}</td>
     <td class="${row.pass ? "ok" : "bad"}">${row.pass ? t("iq.suitable") : t("iq.notSuitable")}</td>
-  </tr>`).join("");
+  </tr>`;
+  const suitable = ranked.filter((row) => row.pass);
+  const unsuitable = ranked.filter((row) => !row.pass);
+  $("iq-table-body").innerHTML = [...suitable.map((row) => rowHtml(row, false)), ...unsuitable.map((row) => rowHtml(row, true))].join("");
+  const toggle = $("iq-toggle");
+  toggle.hidden = unsuitable.length === 0;
+  toggle.dataset.count = String(unsuitable.length);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.textContent = t("iq.showAll", { count: unsuitable.length });
+  $("iq-summary").insertAdjacentHTML("beforeend", `<p class="iq-note">${t("iq.unsuitableSummary", { count: unsuitable.length })}</p>`);
+  lastReport.imageQuality = { assessment, ranked };
 }
 
 function refresh() {
   const input = readInput(); updateControls(input);
   // update after CO fallback changes its UI slider
   const result = simulate(readInput()); drawChart(result); renderMetrics(result);
+  lastReport.result = result;
   renderImageQuality(result);
   renderCrossVendorDemo();
   renderP2Panel();
@@ -319,6 +336,7 @@ function renderCrossVendorDemo() {
     <td>${formatted(row.cnrProxyAtPeak)}</td>
     <td>${formatted(row.noisePenalty, 2)}</td>
   </tr>`).join("");
+  lastReport.p1 = demo;
 }
 
 function figure(label, value) { return `<div class="p2-figure"><span>${label}</span><strong>${value}</strong></div>`; }
@@ -327,7 +345,7 @@ function figure(label, value) { return `<div class="p2-figure"><span>${label}</s
 // stratification, pulsatile differential, and the FDA-nozzle anchor.
 function renderP2Panel() {
   let report;
-  try { report = buildP2Report(); } catch { return; }
+  try { report = buildP2Report(); } catch (error) { $("p2-cleaning").innerHTML = `<p class="p2-boundary">${t("panel.error")}</p>`; console.error("P2 panel failed to build", error); return; }
   const m = report.metadata;
 
   $("p2-cleaning").innerHTML = [
@@ -364,27 +382,30 @@ function renderP2Panel() {
     figure(t("p2.nozzleVerdict"), report.nozzle.referenceVerdict === "within" ? t("p2.verdictWithin") : t("p2.verdictOutside"))
   ].join("");
   void m;
+  lastReport.p2 = report;
 }
 
 // P5 second compute layer: the machine-readable straight-tube CFD receipt.
 // This panel exposes gates rather than representing the 0D receipt as a CFD run.
 function renderP5Panel() {
   let result;
-  try { result = buildReferenceCase(); } catch { return; }
+  try { result = buildReferenceCase(); }
+  catch (error) { $("p5-cfd").innerHTML = `<p class="p2-boundary">${t("panel.error")}</p>`; console.error("P5 panel failed to build", error); return; }
   const solver = evaluateSolverConvergence(result.solver);
   const coupling = evaluateAifCoupling(result.coupling);
   const training = fieldSurrogateTrainingSeam(result);
   const repro = loadReproducibilityComparison(result);
   // A fixture run is never presented as a CFD solve: the gates are replaced by
   // an explicit provenance label when the committed receipt is absent.
-  if (!result.provenance.real) { $("p5-cfd").innerHTML = `<p class="p2-boundary">${t("p5.fixtureOnly")}</p>`; return; }
+  if (!result.provenance.real) { $("p5-cfd").innerHTML = `<p class="p2-boundary">${t("p5.fixtureOnly")}</p>`; lastReport.p5 = { result, solver, coupling, training, repro }; return; }
   $("p5-cfd").innerHTML = [
     figure(t("p5.meshGate"), String(result.mesh.receipt.negativeVolumeCount)),
     figure(t("p5.solverGate"), solver.pass ? t("p5.pass") : t("p5.fail")),
     figure(t("p5.peakTimeGate"), `${formatted(coupling.peakTimeErrorS, 2)} s`),
     figure(t("p5.reproducibility"), repro ? `${(repro.peakHuRelativeDifference * 100).toFixed(3)}%` : "—"),
-    figure(t("p5.trainingSeam"), `${(training.comparison.cfdFieldTrainedPeakError * 100).toFixed(1)}%`)
+    figure(t("p5.trainingSeam"), `${(training.comparison.amplitudeCorrectedPeakError * 100).toFixed(1)}%`)
   ].join("");
+  lastReport.p5 = { result, solver, coupling, training, repro };
 }
 
 // P3 deterministic spine: the 0D regression surrogate (with gate numbers), the
@@ -392,7 +413,7 @@ function renderP5Panel() {
 // FNO + residual U-Net 3D field surrogate.
 function renderP3Panel() {
   let report;
-  try { report = buildP3Report(); } catch { return; }
+  try { report = buildP3Report(); } catch (error) { $("p3-surrogate").innerHTML = `<p class="p2-boundary">${t("panel.error")}</p>`; console.error("P3 panel failed to build", error); return; }
 
   $("p3-surrogate").innerHTML = [
     figure(t("p3.gatePeakErr"), `${(report.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% ${t("p3.gatePeakLimit")}`),
@@ -448,6 +469,7 @@ function renderP3Panel() {
     <td>${p.acquisitionMode}</td>
     <td>${formatted(p.huFactor, 2)}</td>
   </tr>`).join("");
+  lastReport.p3 = report;
 }
 
 function applyInput(input) {
@@ -481,12 +503,48 @@ $("optimize").addEventListener("click", () => {
   });
 });
 $("apply-candidate").addEventListener("click", () => { if (candidateInput) applyInput(candidateInput); });
+// Fold / unfold the unsuitable SNR rows without recomputing the panel.
+$("iq-toggle").addEventListener("click", () => {
+  const button = $("iq-toggle");
+  const expanded = button.getAttribute("aria-expanded") === "true";
+  for (const row of document.querySelectorAll("#iq-table-body tr.iq-folded")) row.hidden = expanded;
+  button.setAttribute("aria-expanded", String(!expanded));
+  button.textContent = expanded ? t("iq.showAll", { count: Number(button.dataset.count) }) : t("iq.hideAll");
+});
+// Evidence export: the detailed engineering tables converge into one document
+// and leave the page as JSON / Markdown / CSV instead of lengthening the page.
+function currentEvidenceBundle() {
+  if (!lastReport.result) return null;
+  return buildEvidenceBundle({
+    locale, t, result: lastReport.result,
+    imageQuality: lastReport.imageQuality, p1: lastReport.p1,
+    p2: lastReport.p2, p3: lastReport.p3, p5: lastReport.p5,
+    boundary: [t("iq.boundary"), t("p2.boundary"), t("p3.boundary"), t("p5.boundary"), t("footer.text")]
+  });
+}
+function downloadEvidence(format) {
+  const bundle = currentEvidenceBundle();
+  const status = $("export-status");
+  if (!bundle) { status.textContent = t("panel.error"); return; }
+  const name = evidenceFileName(bundle, format);
+  const blob = new Blob([renderEvidence(bundle, format)], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = name;
+  document.body.append(anchor); anchor.click(); anchor.remove();
+  URL.revokeObjectURL(url);
+  status.textContent = t("export.downloaded", { name });
+}
+const EXPORT_BUTTONS = { "export-json": "json", "export-markdown": "markdown", "export-csv": "csv" };
+for (const [id, format] of Object.entries(EXPORT_BUTTONS)) {
+  if (listEvidenceFormats().includes(format)) $(id).addEventListener("click", () => downloadEvidence(format));
+}
 for (const button of document.querySelectorAll("[data-locale]")) {
   button.addEventListener("click", () => setLocale(button.dataset.locale));
 }
 
 // Expose a tiny hook so an automated headless check can switch language and read back.
-globalThis.__flowline = { setLocale, getLocale: () => locale, refresh };
+globalThis.__flowline = { setLocale, getLocale: () => locale, refresh, buildEvidence: currentEvidenceBundle, renderEvidence };
 
 // Load the committed CFD artifacts before the first render so the P5 panel is
 // never briefly shown as a fixture. A failed fetch leaves the labeled fallback.

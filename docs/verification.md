@@ -148,10 +148,22 @@ The online **0D regression surrogate** and the **FNO + residual U-Net field surr
 
 - Contrast volume is stepped in **5 mL** increments. The rule is a shared contract (`CONTRAST_VOLUME_STEP_ML`, `isContrastVolumeStep`) enforced at the UI input boundary and honored by the inverse-optimizer grid; the slider already stepped by 5. The internal test-bolus reference (12 mL) is a fit input, not the dose control, and is unaffected.
 
+## Clinical readability pass and evidence export
+
+The page carried a large amount of engineering detail in its body. The pass converges that detail into one downloadable document and folds the per-row tables, so a clinician reads conclusions first and takes the raw numbers with them.
+
+- **Module:** `shared/evidence-export.mjs` (`evidence-export-v1`). `buildEvidenceBundle()` normalizes the current computation into labeled sections plus data tables; `toEvidenceJson`, `toEvidenceMarkdown`, and `toEvidenceCsv` render the **same numbers** in three formats. JSON keeps the structure, Markdown reads as a report, CSV is a long-format `section,item,value,unit,note` table that opens in a spreadsheet.
+- **Content:** study/imaging condition, patient and circulation, injection protocol, this calculation's results, the full SNR condition table (all 58), the P1 four-condition comparison, the P2 defect-regression set, the P3 inverse/field/acquisition tables, the P5 CFD receipt, and every panel's scope boundary.
+- **Determinism:** the same inputs plus a fixed timestamp produce byte-identical output (`test/evidence-export.test.js`).
+- **Download names:** `flowline-evidence-<scenario>-<YYYYMMDD-HHMMSS>.<json|md|csv>`.
+- **Folding:** unsuitable SNR conditions collapse behind a count-labeled toggle, and the P1/P2/P3 detail tables sit inside native `<details>` folds that start closed. The page body therefore shows the verdicts, not the long tables.
+- **Copy:** the P2 panel heading and cleaning heading were reworded in both locales (the literal "Mesh and flow checks" / "STL cleaning and mesh-quality receipt" no longer appear); the P2 boundary now says "pre-solve checks" rather than "deterministic surface and 0D spine".
+- **Tests:** `test/evidence-export.test.js` (6 cases) covers bundle coverage, cross-format agreement, format rejection, download naming, bilingual rendering with no unsubstituted placeholder, and the argument guards. `test/headless.test.js` drives the real buttons: it asserts the folded rows start hidden and the toggle reveals them, the CSV button downloads and reports the file, and every detail fold starts closed.
+
 ## i18n record
 
 - **Dictionary:** `shared/i18n.mjs` — platform-neutral ESM so the web app and the Mini Program scaffold can import the same strings.
-- **Locales:** `zh` (default) and `en`; both define an identical key set (**269 keys each**; enforced by the missing-key gate).
+- **Locales:** `zh` (default) and `en`; both define an identical key set (**297 keys each**; enforced by the missing-key gate).
 - **Default:** `zh`, overridable by `localStorage["flowline.locale"]`; the persisted value is validated against the registered locales and falls back to the default.
 - **Coverage:** every user-visible web string, including the hero, all control labels and option text, chart axis/ticks/target/peak labels, all metric labels and helpers, the variable-property strip, the candidate panel, the three method cards, the SNR panel, the footer, and the `aria-label` values, resolves through the dictionary. No hardcoded user-visible string remains in `web/`.
 - **Copy pass:** long UI strings were shortened across both locales, and the clinical-copy separator gate (no comma, full-width comma, or middle dot) is enforced. The CO/CBV metric helper uses a short source label and an integer volume so it no longer overflows its box.

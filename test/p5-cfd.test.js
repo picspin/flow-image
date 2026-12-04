@@ -82,9 +82,10 @@ test("P5 real-field surrogate seam is explicit and analytic comparison is report
   const seam = fieldSurrogateTrainingSeam(result);
   assert.equal(seam.realFieldDataset.available, true);
   assert.match(seam.realFieldDataset.source, /^p5_straight_tube_(openfoam_receipt|fixture)$/);
-  assert.equal(seam.comparison.analyticFieldTrainedPeakError >= 0, true);
-  assert.equal(seam.comparison.cfdFieldTrainedPeakError >= 0, true);
-  assert.ok(seam.comparison.cfdFieldTrainedPeakError <= seam.comparison.analyticFieldTrainedPeakError, "real-field calibration must not worsen peak error");
+  assert.equal(seam.comparison.uncorrectedPeakError >= 0, true);
+  assert.equal(seam.comparison.amplitudeCorrectedPeakError >= 0, true);
+  assert.equal(seam.comparison.inSample, true, "the seam must be labeled in-sample, not a generalisation result");
+  assert.ok(seam.comparison.amplitudeCorrectedPeakError <= seam.comparison.uncorrectedPeakError, "amplitude calibration must not worsen peak error");
 });
 
 test("P5 keeps the frozen P1/P2 HU baselines untouched", () => {

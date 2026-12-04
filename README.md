@@ -35,6 +35,7 @@ There are no third-party runtime dependencies.
 - P5 adds the containerized 3D CFD second compute layer: `container/p5/` builds `flowline-cfd:p5` from `opencfd/openfoam-default:2412` at `linux/arm64` (native on Apple Silicon, no emulation). The straight-tube reference case runs PyVista geometry → blockMesh → icoFoam with a transient `scalarTransport` function object, couples the 0D AIF through an inlet table, and writes a machine-readable mesh/solver/coupling receipt. Two committed runs agree exactly (peak 16.033773 mg/mL at 16.629 s, 0.38 s from the 0D peak). Bifurcation is a later goal, gated on the straight-tube gate. `npm run cfd:build` then `npm run cfd:run` (writes to scratch; committed receipts are promoted from a verified run).
 - `shared/image-quality.mjs` adds a research-only SNR/noise assessment: estimated noise, CNR, and target-HU fit for the declared anatomy window, plus a within-model ranking of the discrete conditions. It exists because low-kVp EID-CT raises attenuation and quantum noise together, so HU alone is not a protocol recommendation. Values are model estimates, not dose measurements or clinical advice.
 - Contrast volume steps in 5 mL increments (`CONTRAST_VOLUME_STEP_ML`), enforced at the UI input boundary and honored by the inverse-optimizer grid.
+- `shared/evidence-export.mjs` converges the page's detailed engineering tables into one downloadable evidence document (`evidence-export-v1`) rendered as JSON, Markdown, or CSV. The three formats describe the same numbers, so the export is auditable; unsuitable SNR rows fold behind a count-labeled toggle and the detail tables sit in closed `<details>` folds so the page body reads as verdicts rather than raw tables.
 
 ## Architecture
 
@@ -54,6 +55,7 @@ There are no third-party runtime dependencies.
 - `shared/acquisition-protocol.mjs` — P3 discrete OEM acquisition protocols (R-R mode as a discrete factor).
 - `shared/p3-pipeline.mjs` — P3 pipeline orchestrator.
 - `shared/image-quality.mjs` — research-only SNR/noise, CNR, and anatomy-window assessment.
+- `shared/evidence-export.mjs` — JSON/Markdown/CSV evidence export of the current computation.
 - `shared/cfd-reference.mjs` — P5 containerized CFD contract, receipts, and real-field training seam (browser-safe; Node artifacts load via `shared/cfd-reference-node.mjs`).
 - `container/p5/` — P5 OpenFOAM arm64 stack, straight-tube case, and receipt extraction.
 - `shared/i18n.mjs` — shared zh/en dictionary and translator.

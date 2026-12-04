@@ -106,6 +106,17 @@ test("P3 discrete OEM acquisition strings exist in both locales", () => {
   }
 });
 
+test("P5 CFD strings exist in both locales and keep the scope boundary", () => {
+  for (const locale of LOCALES) {
+    assert.match(DICTIONARY[locale]["p5.boundary"], /直管|straight/i);
+    assert.match(DICTIONARY[locale]["p5.boundary"], /分叉|bifurcation/i);
+    for (const key of ["p5.heading", "p5.lede", "p5.meshGate", "p5.solverGate", "p5.peakTimeGate", "p5.reproducibility", "p5.trainingSeam", "p5.pass", "p5.fail"]) {
+      assert.equal(typeof DICTIONARY[locale][key], "string");
+      assert.ok(DICTIONARY[locale][key].length > 0, `${locale}.${key} is empty`);
+    }
+  }
+});
+
 test("clinical interface copy avoids comma and middle-dot separators", () => {
   for (const locale of LOCALES) {
     for (const [key, value] of Object.entries(DICTIONARY[locale])) {

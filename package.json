@@ -14,7 +14,11 @@
     "test:p2": "node --test test/p2-mesh-quality.test.js test/p2-stl-cleaning.test.js test/p2-variable-property.test.js test/p2-pulsatile.test.js test/p2-nozzle.test.js test/p2-bodydonor.test.js test/p2-differential.test.js test/p2-pipeline.test.js",
     "test:p3": "node --test test/p3-surrogate.test.js test/p3-inverse.test.js test/p3-calibration.test.js test/p3-field-surrogate.test.js test/p3-acquisition.test.js test/p3-differential.test.js test/p3-pipeline.test.js",
     "test:p4": "node --test test/calibration-records.test.js test/imaging-remodel.test.js test/tec-regression.test.js",
-    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:p1 && npm run test:p2 && npm run test:p3 && npm run test:p4 && npm run test:headless && npm run smoke",
+    "test:p5": "node --test test/p5-cfd.test.js test/p5-property.test.js test/p5-differential.test.js",
+    "cfd:build": "docker build --platform linux/arm64 --build-arg OPENFOAM_IMAGE=opencfd/openfoam-default:2412 -t flowline-cfd:p5 -f container/p5/Dockerfile .",
+    "cfd:run": "docker run --rm --platform linux/arm64 -v \"$PWD/container/p5/reference-run:/work/out\" flowline-cfd:p5",
+    "cfd:run:repeat": "docker run --rm --platform linux/arm64 -v \"$PWD/container/p5/reference-run-2:/work/out\" flowline-cfd:p5",
+    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:p1 && npm run test:p2 && npm run test:p3 && npm run test:p4 && npm run test:p5 && npm run test:headless && npm run smoke",
     "smoke": "node scripts/smoke.mjs",
     "serve": "node scripts/serve.mjs"
   },

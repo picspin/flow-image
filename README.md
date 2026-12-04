@@ -32,6 +32,7 @@ There are no third-party runtime dependencies.
 - `shared/calibration-registry.mjs` provides **58** versioned per-CT-type/per-energy calibration records with a source citation and date. The available PCCT-CdTe and EID source-backed records are marked as literature/vendor-data estimates; every unsourced combination, including all PCCT-CdZnTe conditions, remains an explicit illustrative placeholder. No calibration record claims local phantom validation.
 - `shared/tec-reference-curves.mjs` archives published CCTA and CTPA bolus reference curves and tolerance budgets. Regression gates require peak time within 2 s and peak value within 15%. The online surrogate is a lightweight interpretable regression; the 3D field surrogate is used only when a field is needed and labels its applicability domain.
 - `miniprogram/` is a deliberately non-blocking scaffold that imports `shared/zero-d.mjs` and `shared/i18n.mjs`, the same engine and dictionary used by the Web app. It has no AppID, account, networking, or data persistence.
+- P5 adds the containerized 3D CFD second compute layer: `container/p5/` builds `flowline-cfd:p5` from `opencfd/openfoam-default:2412` at `linux/arm64` (native on Apple Silicon, no emulation). The straight-tube reference case runs PyVista geometry → blockMesh → icoFoam → scalarTransportFoam, couples the 0D AIF at the inlet, and writes a machine-readable mesh/solver/coupling receipt. Bifurcation is a later goal, gated on the straight-tube gate. `npm run cfd:build` then `npm run cfd:run`.
 
 ## Architecture
 
@@ -50,6 +51,8 @@ There are no third-party runtime dependencies.
 - `shared/field-surrogate.mjs` — P3 FNO + residual U-Net 3D field surrogate.
 - `shared/acquisition-protocol.mjs` — P3 discrete OEM acquisition protocols (R-R mode as a discrete factor).
 - `shared/p3-pipeline.mjs` — P3 pipeline orchestrator.
+- `shared/cfd-reference.mjs` — P5 containerized CFD contract, receipts, and real-field training seam.
+- `container/p5/` — P5 OpenFOAM arm64 stack, straight-tube case, and receipt extraction.
 - `shared/i18n.mjs` — shared zh/en dictionary and translator.
 - `web/` — local interactive Web UI.
 - `miniprogram/` — WeChat Mini Program shell/adaptor only.

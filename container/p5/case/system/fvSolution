@@ -1,0 +1,53 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object fvSolution;
+}
+solvers
+{
+    p
+    {
+        solver PCG;
+        preconditioner DIC;
+        tolerance 1e-8;
+        relTol 0;
+    }
+    pFinal
+    {
+        $p;
+        relTol 0;
+    }
+    U
+    {
+        solver smoothSolver;
+        smoother symGaussSeidel;
+        tolerance 1e-8;
+        relTol 0;
+    }
+    UFinal
+    {
+        $U;
+        relTol 0;
+    }
+    T
+    {
+        solver smoothSolver;
+        smoother symGaussSeidel;
+        tolerance 1e-8;
+        relTol 0;
+    }
+    TFinal
+    {
+        $T;
+        relTol 0;
+    }
+}
+PISO
+{
+    nCorrectors 2;
+    nNonOrthogonalCorrectors 0;
+    pRefCell 0;
+    pRefValue 0;
+}

@@ -1,0 +1,54 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object controlDict;
+}
+application icoFoam;
+startFrom startTime;
+startTime 0;
+stopAt endTime;
+endTime 65;
+deltaT 0.001;
+adjustTimeStep yes;
+maxCo 0.5;
+maxDeltaT 0.02;
+writeControl timeStep;
+writeInterval 100;
+purgeWrite 0;
+writeFormat ascii;
+writePrecision 10;
+runTimeModifiable false;
+
+functions
+{
+    // Passive contrast transport, coupled to the 0D AIF at the inlet patch.
+    // The transient solver function object is used (not the steady
+    // scalarTransportFoam application) so the field follows the AIF in time.
+    conc
+    {
+        type scalarTransport;
+        libs (solverFunctionObjects);
+        field T;
+        D 1e-9;
+        schemesField T;
+        writeControl timeStep;
+        writeInterval 1;
+    }
+
+    // Real-CFD TEC: area-averaged contrast concentration at the outlet patch.
+    outletTec
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        fields (T);
+        operation areaAverage;
+        regionType patch;
+        name outlet;
+        writeFields false;
+        writeControl timeStep;
+        writeInterval 1;
+        log true;
+    }
+}

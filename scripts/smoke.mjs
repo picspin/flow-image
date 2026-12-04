@@ -5,6 +5,8 @@ import { localMixingToHu } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput, generateCaseLibrary, validateCaseRecord } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { buildP3Report } from "../shared/p3-pipeline.mjs";
+import "../shared/cfd-reference-node.mjs";
+import { compareCfdRuns, evaluateAifCoupling, evaluateSolverConvergence, loadReproducibilityComparison, runReferenceCase } from "../shared/cfd-reference.mjs";
 
 // --- 0D-only smoke (P0 regression) -------------------------------------------------
 const base = createDefaultInput();
@@ -101,4 +103,20 @@ const p3a = buildP3Report();
 const p3b = buildP3Report();
 assert.equal(JSON.stringify(p3a), JSON.stringify(p3b), "P3 report must be deterministic");
 
-console.log(`E2E smoke PASS: 0D (CCTA+CTPA) + P1 chain (local mixing + 4-condition HU) + cross-vendor demo + case library (${library.length} records) + P2 (STL cleaning ${p2a.regression.successes}/${p2a.regression.caseCount}, variable property, pulsatile, nozzle anchor) + P3 (surrogate peak err ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}%, inference ${p3.surrogate.inferenceMs.toFixed(3)} ms, inverse hit ${(p3.inverse.standardCaseSet.hitRate * 100).toFixed(0)}% in <=${p3.inverse.standardCaseSet.maxRoundsUsed} rounds, calibration, FNO+U-Net field surrogate, ${p3.acquisition.protocols.length} discrete OEM protocols).`);
+// --- P5 second compute layer: containerized straight-tube CFD reference case -------
+const cfdA = runReferenceCase();
+const cfdB = runReferenceCase();
+assert.equal(cfdA.mesh.gate.pass, true, "P5: contract C mesh gate");
+assert.equal(cfdA.mesh.receipt.negativeVolumeCount, 0, "P5: negative volume hard gate");
+assert.equal(evaluateSolverConvergence(cfdA.solver).pass, true, "P5: solver must converge");
+assert.equal(evaluateAifCoupling(cfdA.coupling).pass, true, "P5: CFD/0D coupling must stay aligned");
+assert.equal(compareCfdRuns(cfdA, cfdB).pass, true, "P5: two runs must reproduce the peak HU within 1%");
+assert.equal(cfdA.regression.p1PcctCdte70PeakHu, 513.3026, "P5: P1 baseline must stay frozen");
+assert.equal(cfdA.regression.p1Eid80PeakHu, 741.0932, "P5: P2 baseline must stay frozen");
+// The committed real container run is the source of truth when present.
+assert.equal(cfdA.provenance.real, true, "P5: the committed real CFD receipt must be present");
+const repro = loadReproducibilityComparison(cfdA);
+assert.ok(repro?.real, "P5: the committed second real run must be present for the reproducibility gate");
+assert.ok(repro.pass, `P5: two committed runs must agree within 1% (saw ${(repro.peakHuRelativeDifference * 100).toFixed(3)}%)`);
+
+console.log(`E2E smoke PASS: 0D (CCTA+CTPA) + P1 chain (local mixing + 4-condition HU) + cross-vendor demo + case library (${library.length} records) + P2 (STL cleaning ${p2a.regression.successes}/${p2a.regression.caseCount}, variable property, pulsatile, nozzle anchor) + P3 (surrogate peak err ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}%, inference ${p3.surrogate.inferenceMs.toFixed(3)} ms, inverse hit ${(p3.inverse.standardCaseSet.hitRate * 100).toFixed(0)}% in <=${p3.inverse.standardCaseSet.maxRoundsUsed} rounds, calibration, FNO+U-Net field surrogate, ${p3.acquisition.protocols.length} discrete OEM protocols) + P5 (straight-tube CFD receipt, mesh gate ${cfdA.mesh.receipt.negativeVolumeCount} negative volume, solver converged, coupling ${cfdA.coupling.peakTimeErrorS.toFixed(2)} s, reproducible peak within 1%).`);

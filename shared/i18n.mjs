@@ -256,6 +256,17 @@ const zh = {
   "p3.colAcqMode": "采集模式",
   "p3.colHuFactor": "采集因子",
 
+  "p5.heading": "P5 容器化 3D CFD 参考算例",
+  "p5.lede": "直管参考算例将 0D AIF 耦合至 OpenFOAM 标量输运并输出速度场与浓度场收据。",
+  "p5.meshGate": "负体积",
+  "p5.solverGate": "求解收敛",
+  "p5.peakTimeGate": "CFD 与 0D 达峰误差",
+  "p5.reproducibility": "两次运行峰值差",
+  "p5.trainingSeam": "CFD 场训练接缝误差",
+  "p5.pass": "通过",
+  "p5.fail": "失败",
+  "p5.boundary": "范围：仅直管参考算例。分叉仍为后续目标。须在直管门禁独立报告通过后才可实施。",
+
   "footer.text": "Flowline P0  仅用目录已核实物性  待核实格保持留空  不可用于临床",
 
   "mp.flag": "研究用脚手架  无 AppID  无账号",
@@ -510,6 +521,17 @@ const en = {
   "p3.colSpectrum": "Setting",
   "p3.colAcqMode": "Acquisition mode",
   "p3.colHuFactor": "Acq. factor",
+
+  "p5.heading": "P5 containerized 3D CFD reference case",
+  "p5.lede": "The straight-tube reference couples the 0D AIF to OpenFOAM scalar transport and records velocity and concentration fields.",
+  "p5.meshGate": "Negative volume",
+  "p5.solverGate": "Solver convergence",
+  "p5.peakTimeGate": "CFD to 0D peak-time error",
+  "p5.reproducibility": "Two-run peak difference",
+  "p5.trainingSeam": "CFD-field training seam error",
+  "p5.pass": "Pass",
+  "p5.fail": "Fail",
+  "p5.boundary": "Scope: straight-tube reference case only. Bifurcation remains a later goal until the straight-tube gate passes in a separate report.",
 
   "footer.text": "Flowline P0  catalog-backed properties only  unverified catalog cells remain empty  no clinical use",
 

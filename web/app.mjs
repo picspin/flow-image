@@ -7,6 +7,15 @@ import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { buildP3Report } from "../shared/p3-pipeline.mjs";
+import { buildReferenceCase, evaluateAifCoupling, evaluateSolverConvergence, fieldSurrogateTrainingSeam, loadReproducibilityComparison, setReferenceArtifacts } from "../shared/cfd-reference.mjs";
+
+// P5 committed OpenFOAM artifacts, fetched from web/p5/. A missing file leaves
+// the contract on its labeled fallback, so the page still renders.
+async function loadP5Artifacts() {
+  const fetchText = async (path) => { try { const response = await fetch(path, { cache: "no-store" }); return response.ok ? await response.text() : null; } catch { return null; } };
+  const [receipt, tecCsv, receiptRun2] = await Promise.all([fetchText("./p5/receipt.json"), fetchText("./p5/cfd-tec.csv"), fetchText("./p5/receipt-run2.json")]);
+  setReferenceArtifacts({ receipt, tecCsv, receiptRun2 });
+}
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -222,6 +231,7 @@ function refresh() {
   const result = simulate(readInput()); drawChart(result); renderMetrics(result);
   renderCrossVendorDemo();
   renderP2Panel();
+  renderP5Panel();
   renderP3Panel();
 }
 
@@ -319,6 +329,24 @@ function renderP2Panel() {
     figure(t("p2.nozzleVerdict"), report.nozzle.referenceVerdict === "within" ? t("p2.verdictWithin") : t("p2.verdictOutside"))
   ].join("");
   void m;
+}
+
+// P5 second compute layer: the machine-readable straight-tube CFD receipt.
+// This panel exposes gates rather than representing the 0D receipt as a CFD run.
+function renderP5Panel() {
+  let result;
+  try { result = buildReferenceCase(); } catch { return; }
+  const solver = evaluateSolverConvergence(result.solver);
+  const coupling = evaluateAifCoupling(result.coupling);
+  const training = fieldSurrogateTrainingSeam(result);
+  const repro = loadReproducibilityComparison(result);
+  $("p5-cfd").innerHTML = [
+    figure(t("p5.meshGate"), String(result.mesh.receipt.negativeVolumeCount)),
+    figure(t("p5.solverGate"), solver.pass ? t("p5.pass") : t("p5.fail")),
+    figure(t("p5.peakTimeGate"), `${formatted(coupling.peakTimeErrorS, 2)} s`),
+    figure(t("p5.reproducibility"), repro ? `${(repro.peakHuRelativeDifference * 100).toFixed(3)}%` : "—"),
+    figure(t("p5.trainingSeam"), `${(training.comparison.cfdFieldTrainedPeakError * 100).toFixed(1)}%`)
+  ].join("");
 }
 
 // P3 deterministic spine: the 0D regression surrogate (with gate numbers), the
@@ -425,3 +453,5 @@ globalThis.__flowline = { setLocale, getLocale: () => locale, refresh };
 initOptionLists();
 applyStaticText();
 refresh();
+// Re-render the P5 panel once the committed CFD artifacts have arrived.
+loadP5Artifacts().then(() => renderP5Panel());

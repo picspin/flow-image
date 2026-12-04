@@ -165,6 +165,10 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(zhStage, /仅 0D/, `expected Chinese 0D stage, saw: ${zhStage}`);
     assert.match(await cdp.evaluate("document.getElementById('p1-heading').textContent"), /四种成像条件/);
 
+    // P5 panel renders: containerized CFD reference-case gates.
+    assert.match(await cdp.evaluate("document.getElementById('p5-heading').textContent"), /P5/);
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p5-cfd .p2-figure').length")) >= 5, "P5 CFD gate figures must render");
+
     // P2 panel renders: regression table rows, mesh-quality figures, nozzle anchor.
     const p2Rows = await cdp.evaluate("document.querySelectorAll('#p2-regression-body tr').length");
     assert.ok(p2Rows >= 10, `P2 regression table must show >= 10 cases, saw ${p2Rows}`);

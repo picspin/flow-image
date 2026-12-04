@@ -1,0 +1,30 @@
+{
+  "version": "p5-cfd-container-v1",
+  "geometry": "straight",
+  "mesher": "blockMesh",
+  "mesh": {
+    "negativeVolumeCount": 0,
+    "meshOk": true,
+    "maxNonOrthogonalityDeg": 0.0,
+    "maxSkewness": 4.163354635e-14,
+    "minVolumeM3": 1.66666665e-10,
+    "minVolumeMm3": 0.16666666500000002,
+    "cellCount": 8640,
+    "watertight": true
+  },
+  "solver": {
+    "application": "icoFoam",
+    "scalarTransport": "functionObject:scalarTransport",
+    "finalResidual": 5.494916255e-11,
+    "maxCourant": 0.5569495347,
+    "reachedEndTime": true,
+    "executionTimeS": 373.05
+  },
+  "tec": {
+    "source": "surfaceFieldValue:outlet:areaAverage:T",
+    "samples": 65000,
+    "peakTimeS": 16.629,
+    "peakMgIml": 16.033773131,
+    "csv": "cfd-tec.csv"
+  }
+}

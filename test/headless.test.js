@@ -127,7 +127,38 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     const zhStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
     assert.match(zhHeading, /强化/, `expected Chinese heading, saw: ${zhHeading}`);
     assert.match(zhStatus, /研究原型/);
+    assert.match(zhStatus, /仅供临床参考/);
     assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "true");
+    // Product name is Flow-Image / 流体成像 everywhere user-visible.
+    assert.equal(await cdp.evaluate("document.querySelector('.brand span:nth-child(2)').textContent"), "Flow-Image");
+    assert.match(await cdp.evaluate("document.title"), /Flow-Image/);
+    assert.match(await cdp.evaluate("document.querySelector('footer span').textContent"), /Flow-Image/);
+
+    // Five-card breadcrumb navigation: one pane visible at a time, home default.
+    const cardIds = await cdp.evaluate("[...document.querySelectorAll('.crumb')].map((c) => c.dataset.card)");
+    assert.deepEqual(cardIds, ["home", "imaging", "quality", "cfd", "protocol"], "five breadcrumb cards in order");
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getCard()"), "home", "the default card is home");
+    const visiblePanes = await cdp.evaluate("[...document.querySelectorAll('.card-pane[data-card]')].filter((p) => !p.hidden).map((p) => p.dataset.card)");
+    assert.deepEqual(visiblePanes, ["home"], "exactly one pane is visible at a time");
+    // The imaging card pairs the condition table and the curves side by side.
+    await cdp.evaluate("globalThis.__flowline.showCard('imaging')");
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getCard()"), "imaging");
+    const imagingPanes = await cdp.evaluate("[...document.querySelectorAll('.card-pane[data-card]')].filter((p) => !p.hidden).map((p) => p.dataset.card)");
+    assert.deepEqual(imagingPanes, ["imaging"]);
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#pane-imaging .card-split > *').length"), 2, "the imaging pane must pair two panels");
+    // Clicking a breadcrumb switches the pane.
+    await cdp.evaluate("document.querySelector('.crumb[data-card=\"cfd\"]').click()");
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getCard()"), "cfd", "clicking a crumb switches the card");
+    assert.equal(await cdp.evaluate("document.querySelector('#pane-cfd #p5-cfd')") !== null, true, "the CFD card merges P5 and P6");
+    // Keyboard arrows wrap around the five cards.
+    await cdp.evaluate("document.querySelector('.crumb[data-card=\"home\"]').click()");
+    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))");
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(await cdp.evaluate("globalThis.__flowline.getCard()"), "protocol", "left arrow wraps from home to the last card");
+    await cdp.evaluate("document.querySelector('.crumb[data-card=\"home\"]').click()");
+    await new Promise((r) => setTimeout(r, 40));
 
     // Snapshot selection + numbers before switching, to prove i18n changes text only.
     const zhAgent = await cdp.evaluate("document.getElementById('agent').value");
@@ -230,7 +261,10 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     const enHeading = await cdp.evaluate("document.getElementById('curve-heading').textContent");
     const enStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
     assert.equal(enHeading, "Enhancement over time");
-    assert.match(enStatus, /not for clinical use/i);
+    assert.match(enStatus, /research prototype/i);
+    assert.match(enStatus, /for clinical reference only/i);
+    assert.equal(await cdp.evaluate("document.querySelector('.brand span:nth-child(2)').textContent"), "Flow-Image");
+    assert.equal(await cdp.evaluate("document.querySelector('.crumb[data-card=\"imaging\"] .crumb-label').textContent"), "Image quality and imaging conditions", "breadcrumb labels must localize");
     assert.equal(await cdp.evaluate("document.getElementById('locale-en').getAttribute('aria-pressed')"), "true");
     assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "false");
     // Chart and metrics re-render in English without changing selection or numbers.

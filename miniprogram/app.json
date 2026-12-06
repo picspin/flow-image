@@ -1,7 +1,7 @@
 {
   "pages": ["pages/index/index"],
   "window": {
-    "navigationBarTitleText": "Flowline 0D · Research",
+    "navigationBarTitleText": "Flow-Image 0D · Research",
     "navigationBarBackgroundColor": "#123f3b",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#e9f0ee"

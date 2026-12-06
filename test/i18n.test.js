@@ -51,9 +51,23 @@ test("t interpolates parameters, keeps unknown placeholders, and rejects bad inp
 
 test("research-only and calibration guard strings survive in both locales", () => {
   assert.match(DICTIONARY.zh["app.status"], /研究原型/);
-  assert.match(DICTIONARY.en["app.status"], /not for clinical use/i);
+  assert.match(DICTIONARY.zh["app.status"], /仅供临床参考/);
+  assert.match(DICTIONARY.en["app.status"], /research prototype/i);
+  assert.match(DICTIONARY.en["app.status"], /for clinical reference only/i);
   assert.match(DICTIONARY.zh["calibration.note"], /研究用估计/);
   assert.match(DICTIONARY.en["calibration.note"], /Research estimate/i);
+});
+
+test("product name is Flow-Image (fluid imaging) in both locales", () => {
+  for (const locale of LOCALES) {
+    assert.equal(DICTIONARY[locale]["app.brandName"], "Flow-Image");
+    for (const key of ["app.title", "footer.text", "mp.title"]) {
+      assert.match(DICTIONARY[locale][key], /Flow-Image/, `${locale}.${key} must carry the new product name`);
+      assert.doesNotMatch(DICTIONARY[locale][key], /Flowline/, `${locale}.${key} still carries the old product name`);
+    }
+  }
+  assert.match(DICTIONARY.zh["app.title"], /流体成像/);
+  assert.match(DICTIONARY.zh["app.brandSub"], /流体成像/);
 });
 
 test("P1 cross-vendor demo strings exist in both locales", () => {

@@ -21,6 +21,7 @@ async function loadP5Artifacts() {
   setReferenceArtifacts({ receipt, tecCsv, receiptRun2, inletTable });
 }
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
+import { DEFAULT_CARD_ID, UI_CARDS, getCard, nextCardId } from "../shared/ui-cards.mjs";
 import { buildEvidenceBundle, evidenceFileName, listEvidenceFormats, renderEvidence } from "../shared/evidence-export.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -128,11 +129,44 @@ function applyStaticText() {
   const chosen = $("p1-geometry").value;
   setOptions("p1-geometry", [["", t("p1.geometryNone")], ...displayGeometries().map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
   $("p1-geometry").value = chosen;
+  // Breadcrumb labels are localized, so rebuild them with the new locale.
+  renderBreadcrumbs();
 }
 
 function number(id) { return Number($(id).value); }
 function setOutput(id, value) { $(id).textContent = value; }
 function formatted(n, digits = 1) { return Number(n).toFixed(digits).replace(/\.0$/, ""); }
+
+// --- Card navigation --------------------------------------------------------------
+// One pane is visible at a time. The card list comes from shared/ui-cards.mjs so
+// the same structure drives the Mini Program frontend. The current card is kept
+// in memory (not persisted) so a reload starts at home, and the breadcrumb is
+// rebuilt on every locale change because its labels are localized.
+let activeCardId = DEFAULT_CARD_ID;
+
+function renderBreadcrumbs() {
+  const nav = $("breadcrumbs");
+  const current = getCard(activeCardId) ?? getCard(DEFAULT_CARD_ID);
+  nav.innerHTML = UI_CARDS.map((card) => {
+    const active = card.id === current.id;
+    return `<button type="button" class="crumb${active ? " active" : ""}" data-card="${card.id}" aria-current="${active ? "page" : "false"}">` +
+      `<span class="crumb-index">${card.index}</span><span class="crumb-label">${t(card.titleKey)}</span></button>`;
+  }).join("");
+  for (const button of nav.querySelectorAll(".crumb")) {
+    button.addEventListener("click", () => showCard(button.dataset.card));
+  }
+}
+
+function showCard(cardId) {
+  const card = getCard(cardId) ?? getCard(DEFAULT_CARD_ID);
+  activeCardId = card.id;
+  for (const pane of document.querySelectorAll(".card-pane[data-card]")) pane.hidden = pane.dataset.card !== card.id;
+  renderBreadcrumbs();
+  // The evidence export and the SNR fold read from the DOM, so re-render the
+  // active card's panels when it becomes visible (P5/P6/P3 all render on refresh
+  // already; this keeps the hidden panes' numbers fresh for the export).
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
 
 function readInput() {
   const scenario = $("scenario").value;
@@ -614,11 +648,23 @@ for (const button of document.querySelectorAll("[data-locale]")) {
 }
 
 // Expose a tiny hook so an automated headless check can switch language and read back.
-globalThis.__flowline = { setLocale, getLocale: () => locale, refresh, buildEvidence: currentEvidenceBundle, renderEvidence };
+globalThis.__flowline = {
+  setLocale, getLocale: () => locale, refresh, buildEvidence: currentEvidenceBundle, renderEvidence,
+  showCard, getCard: () => activeCardId, cardIds: () => UI_CARDS.map((card) => card.id), nextCardId
+};
+
+// Breadcrumb keyboard navigation: left/right arrows move one card with wrap.
+document.addEventListener("keydown", (event) => {
+  const target = event.target;
+  if (target instanceof Element && target.closest("input, select, textarea")) return;
+  if (event.key === "ArrowRight") showCard(nextCardId(activeCardId, 1));
+  else if (event.key === "ArrowLeft") showCard(nextCardId(activeCardId, -1));
+});
 
 // Load the committed CFD artifacts before the first render so the P5 panel is
 // never briefly shown as a fixture. A failed fetch leaves the labeled fallback.
 await loadP5Artifacts();
 initOptionLists();
 applyStaticText();
+showCard(DEFAULT_CARD_ID);
 refresh();

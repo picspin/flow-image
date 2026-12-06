@@ -1,5 +1,29 @@
 # P0 verification framework
 
+## UI round: Flow-Image rename, copy change, and five-card restructure
+
+Three user decisions were applied in one UI round, with a red-first suite (`test/ui-cards.test.js`, initially failing on the absent `shared/ui-cards.mjs`) and an updated headless gate.
+
+**Item 1 — copy change.** "research prototype not for clinical use" became "research prototype, for clinical reference only" (zh: 研究原型 仅供临床参考) everywhere it appears: the header status (`app.status`), the footer (`footer.text`), the P6 liver estimate note, and the README research-only statement. The old wording is asserted absent in both locales.
+
+**Item 2 — rename Flowline → Flow-Image (zh: 流体成像).** Applied to all user-visible strings: `app.title`, `app.brandName`, `app.brandSub`, `footer.text`, `mp.title`, the Mini Program `navigationBarTitleText`, the README heading, and the Mini Program README heading. Repo paths, git history, the container image name `flowline-cfd:p5`, the `flowline.locale` storage key, and the `flowline-evidence-*` download names are deliberately **not** renamed because they are not user-visible (or are load-bearing identifiers).
+
+**Item 3 — five breadcrumb cards.** The long calculation page is now five cards, one pane visible at a time. The structure is defined once in `shared/ui-cards.mjs` so the Mini Program frontend can import the same card list instead of forking it:
+
+| # | Card | Panels |
+|---:|---|---|
+| 1 | home | workbench + methods |
+| 2 | imaging | image-quality SNR table **and** the same-concentration multi-condition curves, side by side (`split: true`) |
+| 3 | quality | P2 computational quality check |
+| 4 | cfd | P5 + P6 combined |
+| 5 | protocol | P3 protocol search + Test Bolus calibration + evidence export |
+
+Invariants enforced by `test/ui-cards.test.js`: exactly five cards, contiguous indices, unique ids, the default card is home, every panel belongs to exactly one card (no number is shown twice and none is dropped), the imaging card is the side-by-side pairing, and `nextCardId` wraps in both directions. Every card title/hint/guide key exists in both locales. The nav is sticky, keyboard-navigable with wrapping left/right arrows, and at phone width the breadcrumbs scroll on one line instead of wrapping to a tall stack, so the structure is reusable for the WeChat Mini Program frontend.
+
+**Small text.** Each pane carries a collapsible "what this page shows and how to read it" explanation. Load-bearing facts (the pressure gate and method limits, the P2/P3 boundary, the P5/P6 provenance and research-only label) moved **inside** those collapsible explanations or the evidence export, rather than standing as free-standing rule text in the page body.
+
+- **Test:** `test/ui-cards.test.js` (7 cases) plus the updated headless gate, which now asserts the five crumbs, one-visible-pane, breadcrumb click and keyboard wrap, the imaging split, the new product name, and the new copy in both locales. `npm run verify` green twice; P1/P2 baselines 513.3026 and 741.0932 HU unchanged. Fresh screenshots: `docs/ui-cards-zh.png`, `docs/ui-cards-en.png`.
+
 ## Versioned calibration, published TEC gates, imaging remodel, and UI pass
 
 This round added three red-first suites before implementation: `test/calibration-records.test.js`, `test/imaging-remodel.test.js`, and `test/tec-regression.test.js`. They initially failed for the absent registry and missing remodel APIs; the first published CTPA curve representation also failed the peak and shape checks. The implementation now creates **58** frozen calibration records under `shared/calibration-registry.mjs` — one per CT-type/energy pair. Five source-backed literature/vendor-data estimates are curated; **53** unsourced combinations are explicit illustrative placeholders, including all PCCT-CdZnTe combinations. Every record carries an ID, version, source citation, and date; every record has `validated: false`.

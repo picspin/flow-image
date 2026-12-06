@@ -1,4 +1,4 @@
-# Flowline Mini Program scaffold
+# Flow-Image Mini Program scaffold
 
 This directory intentionally contains **only a scaffold**: no account configuration, AppID, authentication, data collection, networking, or clinical workflow integration.
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Research-only four-compartment 0D contrast hemodynamics sandbox">
   <link rel="icon" href="data:,">
-  <title data-i18n="app.title">Flowline Hemodynamics</title>
+  <title data-i18n="app.title">Flow-Image Hemodynamics</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -20,6 +20,10 @@
     </div>
   </header>
 
+  <!-- Five breadcrumb-style cards, one pane visible at a time. The card list is
+       defined in shared/ui-cards.mjs so the Mini Program frontend can reuse it. -->
+  <nav class="breadcrumbs" id="breadcrumbs" aria-label="cards" data-i18n-attr="aria-label:card.navAria"></nav>
+
   <main>
     <section class="intro" aria-labelledby="title">
       <div>
@@ -32,214 +36,266 @@
       </aside>
     </section>
 
-    <section class="workbench" data-i18n-attr="aria-label:workbench.aria">
-      <form class="controls" id="controls">
-        <div class="control-header"><h2 data-i18n="controls.heading"></h2><button type="button" id="reset" data-i18n="controls.reset"></button></div>
-        <fieldset>
-          <legend data-i18n="controls.study"></legend>
-          <label><span data-i18n="controls.scenario"></span><select id="scenario"><option value="ccta" data-i18n="controls.scenarioCcta"></option><option value="ctpa" data-i18n="controls.scenarioCtpa"></option><option value="head_neck_cta" data-i18n="controls.scenarioHeadNeck"></option><option value="abdominal_liver_cta" data-i18n="controls.scenarioLiver"></option></select></label>
-          <div class="imaging-controls">
-            <label><span data-i18n="controls.ctType"></span><select id="ct-type"></select></label>
-          </div>
-          <label class="energy-row"><span data-i18n="controls.tubeVoltage"></span><output id="tube-voltage-out"></output><input id="tube-voltage" type="range" step="1" aria-describedby="tube-voltage-hint"><span id="tube-voltage-hint" class="energy-hint"></span></label>
-          <p class="field-note" id="calibration-note"></p>
-        </fieldset>
-        <fieldset>
-          <legend data-i18n="controls.contrastInjection"></legend>
-          <label><span data-i18n="controls.agent"></span><select id="agent"></select></label>
-          <div class="twocol">
-            <label><span data-i18n="controls.temperature"></span><output id="temperature-out"></output><input id="temperature" type="range" min="20" max="37" value="37" step="1"><span data-i18n="controls.temperatureRange"></span></label>
-            <label><span data-i18n="controls.catheter"></span><select id="catheter"><option value="18G" data-i18n="controls.catheter18G"></option><option value="20G" selected data-i18n="controls.catheter20G"></option><option value="22G" data-i18n="controls.catheter22G"></option><option value="24G" data-i18n="controls.catheter24G"></option></select></label>
-          </div>
-          <div class="twocol compact">
-            <label><span data-i18n="controls.rate"></span><output id="rate-out"></output><input id="rate" type="range" min="2" max="10" value="5" step="0.1"><span data-i18n="controls.rateUnit"></span></label>
-            <label><span data-i18n="controls.contrast"></span><output id="contrast-volume-out"></output><input id="contrast-volume" type="range" min="20" max="90" value="60" step="1"><span data-i18n="controls.volumeUnit"></span></label>
-          </div>
-          <label class="range-row"><span data-i18n="controls.saline"></span><output id="saline-volume-out"></output><input id="saline-volume" type="range" min="0" max="60" value="30" step="5"><span data-i18n="controls.volumeUnit"></span></label>
-          <div class="property-strip" id="property-strip"></div>
-        </fieldset>
-        <fieldset>
-          <legend data-i18n="controls.patientState"></legend>
-          <div class="twocol compact">
-            <label><span data-i18n="controls.sex"></span><select id="sex"><option value="male" data-i18n="controls.sexMale"></option><option value="female" data-i18n="controls.sexFemale"></option></select></label>
-            <label><span data-i18n="controls.coSource"></span><select id="co-source"><option value="estimated_from_demographics" data-i18n="controls.coSourceEstimated"></option><option value="measured" data-i18n="controls.coSourceMeasured"></option><option value="test_bolus_calibrated" data-i18n="controls.coSourceTestBolus"></option></select></label>
-          </div>
-          <div class="twocol compact">
-            <label><span data-i18n="controls.height"></span><output id="height-out"></output><input id="height" type="range" min="145" max="205" value="175" step="1"><span data-i18n="controls.heightUnit"></span></label>
-            <label><span data-i18n="controls.weight"></span><output id="weight-out"></output><input id="weight" type="range" min="40" max="140" value="70" step="1"><span data-i18n="controls.weightUnit"></span></label>
-          </div>
-          <div class="twocol compact">
-            <label><span data-i18n="controls.age"></span><output id="age-out"></output><input id="age" type="range" min="18" max="90" value="60" step="1"><span data-i18n="controls.ageUnit"></span></label>
-            <label><span data-i18n="controls.co"></span><output id="co-out"></output><input id="co" type="range" min="2.5" max="8.5" value="5" step="0.1"><span data-i18n="controls.coUnit"></span></label>
-          </div>
-          <label><span data-i18n="controls.cbvBasis"></span><select id="cbv-basis"><option value="LBW" data-i18n="controls.cbvLbw"></option><option value="BSA" data-i18n="controls.cbvBsa"></option></select></label>
-        </fieldset>
-        <button class="inverse-button" type="button" id="optimize" data-i18n="controls.optimize"></button>
-      </form>
+    <div class="card-panes" id="card-panes">
 
-      <div class="outputs">
-        <section class="curve-panel" aria-labelledby="curve-heading">
-          <div class="panel-title"><div><h2 id="curve-heading" data-i18n="outputs.heading"></h2></div><div class="legend"><span class="aif-key"></span><span data-i18n="outputs.legendAif"></span><span class="roi-key"></span><span id="roi-label"></span></div></div>
-          <svg id="chart" viewBox="0 0 920 390" role="img" data-i18n-attr="aria-label:outputs.chartAria"></svg>
-          <div class="timeline"><span id="phase-contrast"></span><span id="phase-saline"></span><span data-i18n="outputs.phaseBlood"></span></div>
+      <!-- Card 1: home. Protocol inputs plus the enhancement curve and metrics. -->
+      <section class="card-pane" id="pane-home" data-card="home" aria-labelledby="card-home-title">
+        <div class="card-head">
+          <div><h2 id="card-home-title" data-i18n="card.homeTitle"></h2><p class="card-hint" data-i18n="card.homeHint"></p></div>
+        </div>
+        <details class="card-guide">
+          <summary data-i18n="guide.show"></summary>
+          <p data-i18n="guide.home"></p>
+          <div class="method-grid">
+            <article><h3 data-i18n="method.pressureTitle"></h3><p><span data-i18n="method.pressureBodyBefore"></span><i data-i18n="method.pressureTerm"></i><span data-i18n="method.pressureBodyAfter"></span></p></article>
+            <article><h3 data-i18n="method.limitTitle"></h3><p data-i18n="method.limitBody"></p></article>
+            <article><h3 data-i18n="method.calibrationTitle"></h3><p data-i18n="method.calibrationBody"></p></article>
+          </div>
+        </details>
+        <section class="workbench" data-i18n-attr="aria-label:workbench.aria">
+          <form class="controls" id="controls">
+            <div class="control-header"><h2 data-i18n="controls.heading"></h2><button type="button" id="reset" data-i18n="controls.reset"></button></div>
+            <fieldset>
+              <legend data-i18n="controls.study"></legend>
+              <label><span data-i18n="controls.scenario"></span><select id="scenario"><option value="ccta" data-i18n="controls.scenarioCcta"></option><option value="ctpa" data-i18n="controls.scenarioCtpa"></option><option value="head_neck_cta" data-i18n="controls.scenarioHeadNeck"></option><option value="abdominal_liver_cta" data-i18n="controls.scenarioLiver"></option></select></label>
+              <div class="imaging-controls">
+                <label><span data-i18n="controls.ctType"></span><select id="ct-type"></select></label>
+              </div>
+              <label class="energy-row"><span data-i18n="controls.tubeVoltage"></span><output id="tube-voltage-out"></output><input id="tube-voltage" type="range" step="1" aria-describedby="tube-voltage-hint"><span id="tube-voltage-hint" class="energy-hint"></span></label>
+              <p class="field-note" id="calibration-note"></p>
+            </fieldset>
+            <fieldset>
+              <legend data-i18n="controls.contrastInjection"></legend>
+              <label><span data-i18n="controls.agent"></span><select id="agent"></select></label>
+              <div class="twocol">
+                <label><span data-i18n="controls.temperature"></span><output id="temperature-out"></output><input id="temperature" type="range" min="20" max="37" value="37" step="1"><span data-i18n="controls.temperatureRange"></span></label>
+                <label><span data-i18n="controls.catheter"></span><select id="catheter"><option value="18G" data-i18n="controls.catheter18G"></option><option value="20G" selected data-i18n="controls.catheter20G"></option><option value="22G" data-i18n="controls.catheter22G"></option><option value="24G" data-i18n="controls.catheter24G"></option></select></label>
+              </div>
+              <div class="twocol compact">
+                <label><span data-i18n="controls.rate"></span><output id="rate-out"></output><input id="rate" type="range" min="2" max="10" value="5" step="0.1"><span data-i18n="controls.rateUnit"></span></label>
+                <label><span data-i18n="controls.contrast"></span><output id="contrast-volume-out"></output><input id="contrast-volume" type="range" min="20" max="90" value="60" step="1"><span data-i18n="controls.volumeUnit"></span></label>
+              </div>
+              <label class="range-row"><span data-i18n="controls.saline"></span><output id="saline-volume-out"></output><input id="saline-volume" type="range" min="0" max="60" value="30" step="5"><span data-i18n="controls.volumeUnit"></span></label>
+              <div class="property-strip" id="property-strip"></div>
+            </fieldset>
+            <fieldset>
+              <legend data-i18n="controls.patientState"></legend>
+              <div class="twocol compact">
+                <label><span data-i18n="controls.sex"></span><select id="sex"><option value="male" data-i18n="controls.sexMale"></option><option value="female" data-i18n="controls.sexFemale"></option></select></label>
+                <label><span data-i18n="controls.coSource"></span><select id="co-source"><option value="estimated_from_demographics" data-i18n="controls.coSourceEstimated"></option><option value="measured" data-i18n="controls.coSourceMeasured"></option><option value="test_bolus_calibrated" data-i18n="controls.coSourceTestBolus"></option></select></label>
+              </div>
+              <div class="twocol compact">
+                <label><span data-i18n="controls.height"></span><output id="height-out"></output><input id="height" type="range" min="145" max="205" value="175" step="1"><span data-i18n="controls.heightUnit"></span></label>
+                <label><span data-i18n="controls.weight"></span><output id="weight-out"></output><input id="weight" type="range" min="40" max="140" value="70" step="1"><span data-i18n="controls.weightUnit"></span></label>
+              </div>
+              <div class="twocol compact">
+                <label><span data-i18n="controls.age"></span><output id="age-out"></output><input id="age" type="range" min="18" max="90" value="60" step="1"><span data-i18n="controls.ageUnit"></span></label>
+                <label><span data-i18n="controls.co"></span><output id="co-out"></output><input id="co" type="range" min="2.5" max="8.5" value="5" step="0.1"><span data-i18n="controls.coUnit"></span></label>
+              </div>
+              <label><span data-i18n="controls.cbvBasis"></span><select id="cbv-basis"><option value="LBW" data-i18n="controls.cbvLbw"></option><option value="BSA" data-i18n="controls.cbvBsa"></option></select></label>
+            </fieldset>
+            <button class="inverse-button" type="button" id="optimize" data-i18n="controls.optimize"></button>
+          </form>
+
+          <div class="outputs">
+            <section class="curve-panel" aria-labelledby="curve-heading">
+              <div class="panel-title"><div><h2 id="curve-heading" data-i18n="outputs.heading"></h2></div><div class="legend"><span class="aif-key"></span><span data-i18n="outputs.legendAif"></span><span class="roi-key"></span><span id="roi-label"></span></div></div>
+              <svg id="chart" viewBox="0 0 920 390" role="img" data-i18n-attr="aria-label:outputs.chartAria"></svg>
+              <div class="timeline"><span id="phase-contrast"></span><span id="phase-saline"></span><span data-i18n="outputs.phaseBlood"></span></div>
+            </section>
+            <section class="metrics" id="metrics" aria-live="polite"></section>
+            <section class="safety-row">
+              <div class="physiology-card"><h3 data-i18n="property.heading"></h3><div id="property-state"></div><p data-i18n="property.explainer"></p></div>
+              <div class="contract-card"><h3 data-i18n="contract.heading"></h3><pre id="contract"></pre></div>
+            </section>
+            <section class="candidate" id="candidate" hidden><div><h2 data-i18n="candidate.heading"></h2><p id="candidate-copy"></p></div><button type="button" id="apply-candidate" data-i18n="candidate.apply"></button></section>
+          </div>
         </section>
-        <section class="metrics" id="metrics" aria-live="polite"></section>
-        <section class="safety-row">
-          <div class="physiology-card"><h3 data-i18n="property.heading"></h3><div id="property-state"></div><p data-i18n="property.explainer"></p></div>
-          <div class="contract-card"><h3 data-i18n="contract.heading"></h3><pre id="contract"></pre></div>
+      </section>
+
+      <!-- Card 2: imaging. The SNR condition table and the same-concentration
+           multi-condition curves sit side by side in this one pane. -->
+      <section class="card-pane" id="pane-imaging" data-card="imaging" aria-labelledby="card-imaging-title" hidden>
+        <div class="card-head">
+          <div><h2 id="card-imaging-title" data-i18n="card.imagingTitle"></h2><p class="card-hint" data-i18n="card.imagingHint"></p></div>
+        </div>
+        <details class="card-guide"><summary data-i18n="guide.show"></summary><p data-i18n="guide.imaging"></p></details>
+        <div class="card-split">
+          <section class="p2-panel" aria-labelledby="iq-heading">
+            <div class="panel-title"><div><h2 id="iq-heading" data-i18n="iq.heading"></h2></div></div>
+            <p class="lede" data-i18n="iq.lede"></p>
+            <div id="iq-summary" class="p2-figures"></div>
+            <div class="p1-table-wrap">
+              <table class="p2-table">
+                <thead><tr><th data-i18n="iq.colCondition"></th><th data-i18n="iq.colNoise"></th><th data-i18n="iq.colCnr"></th><th data-i18n="iq.colVerdict"></th></tr></thead>
+                <tbody id="iq-table-body"></tbody>
+              </table>
+              <button type="button" id="iq-toggle" class="table-toggle" aria-expanded="false"></button>
+            </div>
+          </section>
+
+          <section class="cross-vendor" aria-labelledby="p1-heading">
+            <div class="panel-title">
+              <div><h2 id="p1-heading" data-i18n="p1.heading"></h2></div>
+              <label class="p1-geometry"><span data-i18n="p1.geometryLabel"></span><select id="p1-geometry"></select></label>
+            </div>
+            <p class="lede" data-i18n="p1.lede"></p>
+            <svg id="p1-chart" viewBox="0 0 920 360" role="img" data-i18n-attr="aria-label:p1.chartAria"></svg>
+            <div class="p1-stage" id="p1-stage"></div>
+            <details class="detail-fold">
+              <summary data-i18n="detail.show"></summary>
+              <div class="p1-table-wrap">
+                <h3 data-i18n="p1.tableHeading"></h3>
+                <table class="p1-table">
+                  <thead><tr><th data-i18n="p1.colCondition"></th><th data-i18n="p1.colSlope"></th><th data-i18n="p1.colPeakHu"></th><th data-i18n="p1.colPeakTime"></th><th data-i18n="p1.colCnr"></th><th data-i18n="p1.colNoise"></th></tr></thead>
+                  <tbody id="p1-table-body"></tbody>
+                </table>
+                <p class="p1-placeholder" data-i18n="p1.placeholder"></p>
+              </div>
+            </details>
+          </section>
+        </div>
+      </section>
+
+      <!-- Card 3: calculation quality check. -->
+      <section class="card-pane" id="pane-quality" data-card="quality" aria-labelledby="card-quality-title" hidden>
+        <div class="card-head">
+          <div><h2 id="card-quality-title" data-i18n="card.qualityTitle"></h2><p class="card-hint" data-i18n="card.qualityHint"></p></div>
+        </div>
+        <details class="card-guide">
+          <summary data-i18n="guide.show"></summary>
+          <p data-i18n="guide.quality"></p>
+          <p class="guide-boundary" data-i18n="p2.boundary"></p>
+          <p class="guide-boundary" data-i18n="p2.placeholder"></p>
+        </details>
+        <section class="p2-panel" aria-labelledby="p2-heading">
+          <div class="panel-title">
+            <div><h2 id="p2-heading" data-i18n="p2.heading"></h2></div>
+          </div>
+          <p class="lede" data-i18n="p2.lede"></p>
+          <div class="p2-grid">
+            <div class="p2-card">
+              <h3 data-i18n="p2.cleaningHeading"></h3>
+              <div id="p2-cleaning" class="p2-figures"></div>
+              <h4 data-i18n="p2.regressionHeading"></h4>
+              <details class="detail-fold">
+                <summary data-i18n="detail.show"></summary>
+                <table class="p2-table">
+                  <thead><tr><th data-i18n="p2.colCase"></th><th data-i18n="p2.colDefect"></th><th data-i18n="p2.colResult"></th></tr></thead>
+                  <tbody id="p2-regression-body"></tbody>
+                </table>
+              </details>
+            </div>
+            <div class="p2-card">
+              <h3 data-i18n="p2.variableHeading"></h3>
+              <div id="p2-variable" class="p2-figures"></div>
+              <h4 data-i18n="p2.stratificationHeading"></h4>
+              <div id="p2-stratification" class="p2-figures"></div>
+              <h3 data-i18n="p2.pulsatileHeading"></h3>
+              <div id="p2-pulsatile" class="p2-figures"></div>
+              <h3 data-i18n="p2.nozzleHeading"></h3>
+              <div id="p2-nozzle" class="p2-figures"></div>
+            </div>
+          </div>
         </section>
-        <section class="candidate" id="candidate" hidden><div><h2 data-i18n="candidate.heading"></h2><p id="candidate-copy"></p></div><button type="button" id="apply-candidate" data-i18n="candidate.apply"></button></section>
-      </div>
-    </section>
+      </section>
 
-    <section class="method-grid">
-      <article><h2 data-i18n="method.pressureTitle"></h2><p><span data-i18n="method.pressureBodyBefore"></span><i data-i18n="method.pressureTerm"></i><span data-i18n="method.pressureBodyAfter"></span></p></article>
-      <article><h2 data-i18n="method.limitTitle"></h2><p data-i18n="method.limitBody"></p></article>
-      <article><h2 data-i18n="method.calibrationTitle"></h2><p data-i18n="method.calibrationBody"></p></article>
-    </section>
-
-    <section class="p2-panel" aria-labelledby="iq-heading">
-      <div class="panel-title"><div><h2 id="iq-heading" data-i18n="iq.heading"></h2></div></div>
-      <p class="lede" data-i18n="iq.lede"></p>
-      <div id="iq-summary" class="p2-figures"></div>
-      <div class="p1-table-wrap">
-        <table class="p2-table">
-          <thead><tr><th data-i18n="iq.colCondition"></th><th data-i18n="iq.colNoise"></th><th data-i18n="iq.colCnr"></th><th data-i18n="iq.colVerdict"></th></tr></thead>
-          <tbody id="iq-table-body"></tbody>
-        </table>
-        <button type="button" id="iq-toggle" class="table-toggle" aria-expanded="false"></button>
-      </div>
-      <p class="p2-boundary" data-i18n="iq.boundary"></p>
-    </section>
-
-    <section class="cross-vendor" aria-labelledby="p1-heading">
-      <div class="panel-title">
-        <div><h2 id="p1-heading" data-i18n="p1.heading"></h2></div>
-        <label class="p1-geometry"><span data-i18n="p1.geometryLabel"></span><select id="p1-geometry"></select></label>
-      </div>
-      <p class="lede" data-i18n="p1.lede"></p>
-      <svg id="p1-chart" viewBox="0 0 920 360" role="img" data-i18n-attr="aria-label:p1.chartAria"></svg>
-      <div class="p1-stage" id="p1-stage"></div>
-      <details class="detail-fold">
-        <summary data-i18n="detail.show"></summary>
-        <div class="p1-table-wrap">
-          <h3 data-i18n="p1.tableHeading"></h3>
-          <table class="p1-table">
-            <thead><tr><th data-i18n="p1.colCondition"></th><th data-i18n="p1.colSlope"></th><th data-i18n="p1.colPeakHu"></th><th data-i18n="p1.colPeakTime"></th><th data-i18n="p1.colCnr"></th><th data-i18n="p1.colNoise"></th></tr></thead>
-            <tbody id="p1-table-body"></tbody>
-          </table>
-          <p class="p1-placeholder" data-i18n="p1.placeholder"></p>
+      <!-- Card 4: P5 plus P6 combined. -->
+      <section class="card-pane" id="pane-cfd" data-card="cfd" aria-labelledby="card-cfd-title" hidden>
+        <div class="card-head">
+          <div><h2 id="card-cfd-title" data-i18n="card.cfdTitle"></h2><p class="card-hint" data-i18n="card.cfdHint"></p></div>
         </div>
-      </details>
-    </section>
+        <details class="card-guide">
+          <summary data-i18n="guide.show"></summary>
+          <p data-i18n="guide.cfd"></p>
+          <p class="guide-boundary" data-i18n="p5.boundary"></p>
+          <p class="guide-boundary" data-i18n="p6.liverScope"></p>
+        </details>
+        <section class="p2-panel" aria-labelledby="p5-heading">
+          <div class="panel-title"><div><h2 id="p5-heading" data-i18n="p5.heading"></h2></div></div>
+          <p class="lede" data-i18n="p5.lede"></p>
+          <div id="p5-cfd" class="p2-figures"></div>
+        </section>
 
-    <section class="p2-panel" aria-labelledby="p2-heading">
-      <div class="panel-title">
-        <div><h2 id="p2-heading" data-i18n="p2.heading"></h2></div>
-      </div>
-      <p class="lede" data-i18n="p2.lede"></p>
-      <div class="p2-grid">
-        <div class="p2-card">
-          <h3 data-i18n="p2.cleaningHeading"></h3>
-          <div id="p2-cleaning" class="p2-figures"></div>
-          <h4 data-i18n="p2.regressionHeading"></h4>
-          <details class="detail-fold">
-            <summary data-i18n="detail.show"></summary>
-            <table class="p2-table">
-              <thead><tr><th data-i18n="p2.colCase"></th><th data-i18n="p2.colDefect"></th><th data-i18n="p2.colResult"></th></tr></thead>
-              <tbody id="p2-regression-body"></tbody>
-            </table>
-          </details>
+        <section class="p2-panel" aria-labelledby="p6-heading">
+          <div class="panel-title"><div><h2 id="p6-heading" data-i18n="p6.heading"></h2></div></div>
+          <p class="lede" data-i18n="p6.lede"></p>
+          <div id="p6-calibration" class="p2-figures"></div>
+          <div id="p6-stenosis" class="p2-figures"></div>
+          <div id="p6-liver" class="p2-figures"></div>
+        </section>
+      </section>
+
+      <!-- Card 5: protocol search + Test Bolus calibration + evidence export. -->
+      <section class="card-pane" id="pane-protocol" data-card="protocol" aria-labelledby="card-protocol-title" hidden>
+        <div class="card-head">
+          <div><h2 id="card-protocol-title" data-i18n="card.protocolTitle"></h2><p class="card-hint" data-i18n="card.protocolHint"></p></div>
         </div>
-        <div class="p2-card">
-          <h3 data-i18n="p2.variableHeading"></h3>
-          <div id="p2-variable" class="p2-figures"></div>
-          <h4 data-i18n="p2.stratificationHeading"></h4>
-          <div id="p2-stratification" class="p2-figures"></div>
-          <h3 data-i18n="p2.pulsatileHeading"></h3>
-          <div id="p2-pulsatile" class="p2-figures"></div>
-          <h3 data-i18n="p2.nozzleHeading"></h3>
-          <div id="p2-nozzle" class="p2-figures"></div>
-        </div>
-      </div>
-      <p class="p2-boundary" data-i18n="p2.boundary"></p>
-      <p class="p1-placeholder" data-i18n="p2.placeholder"></p>
-    </section>
+        <details class="card-guide">
+          <summary data-i18n="guide.show"></summary>
+          <p data-i18n="guide.protocol"></p>
+          <p class="guide-boundary" data-i18n="p3.boundary"></p>
+          <p class="guide-boundary" data-i18n="p3.placeholder"></p>
+        </details>
+        <section class="p2-panel" aria-labelledby="p3-heading">
+          <div class="panel-title">
+            <div><h2 id="p3-heading" data-i18n="p3.heading"></h2></div>
+          </div>
+          <p class="lede" data-i18n="p3.lede"></p>
+          <div class="p2-grid">
+            <div class="p2-card">
+              <h3 data-i18n="p3.surrogateHeading"></h3>
+              <div id="p3-surrogate" class="p2-figures"></div>
+              <h4 data-i18n="p3.inverseHeading"></h4>
+              <div id="p3-inverse" class="p2-figures"></div>
+              <details class="detail-fold">
+                <summary data-i18n="detail.show"></summary>
+                <table class="p2-table">
+                  <thead><tr><th data-i18n="p3.colCaseId"></th><th data-i18n="p3.colFeasible"></th><th data-i18n="p3.colPeak"></th><th data-i18n="p3.colRounds"></th></tr></thead>
+                  <tbody id="p3-inverse-body"></tbody>
+                </table>
+              </details>
+            </div>
+            <div class="p2-card">
+              <h3 data-i18n="p3.calibrationHeading"></h3>
+              <div id="p3-calibration" class="p2-figures"></div>
+              <h3 data-i18n="p3.fieldHeading"></h3>
+              <div id="p3-field-route" class="p2-figures"></div>
+              <details class="detail-fold">
+                <summary data-i18n="detail.show"></summary>
+                <table class="p2-table">
+                  <thead><tr><th data-i18n="p3.colFamily"></th><th data-i18n="p3.colFnoErr"></th><th data-i18n="p3.colHybridErr"></th><th data-i18n="p3.colRecovered"></th></tr></thead>
+                  <tbody id="p3-field-body"></tbody>
+                </table>
+              </details>
+              <h3 data-i18n="p3.acquisitionHeading"></h3>
+              <p class="lede" data-i18n="p3.acquisitionLede"></p>
+              <div id="p3-acquisition" class="p2-figures"></div>
+              <details class="detail-fold">
+                <summary data-i18n="detail.show"></summary>
+                <table class="p2-table">
+                  <thead><tr><th data-i18n="p3.colProtocol"></th><th data-i18n="p3.colOemClass"></th><th data-i18n="p3.colSpectrum"></th><th data-i18n="p3.colAcqMode"></th><th data-i18n="p3.colHuFactor"></th></tr></thead>
+                  <tbody id="p3-acquisition-body"></tbody>
+                </table>
+              </details>
+            </div>
+          </div>
+        </section>
 
-    <section class="p2-panel" aria-labelledby="p5-heading">
-      <div class="panel-title"><div><h2 id="p5-heading" data-i18n="p5.heading"></h2></div></div>
-      <p class="lede" data-i18n="p5.lede"></p>
-      <div id="p5-cfd" class="p2-figures"></div>
-      <p class="p2-boundary" data-i18n="p5.boundary"></p>
-    </section>
+        <section class="p2-panel" aria-labelledby="export-heading">
+          <div class="panel-title"><div><h2 id="export-heading" data-i18n="export.heading"></h2></div></div>
+          <p class="lede" data-i18n="export.lede"></p>
+          <div class="export-bar">
+            <span data-i18n="export.detail"></span>
+            <button type="button" id="export-json" data-i18n="export.json"></button>
+            <button type="button" id="export-markdown" data-i18n="export.markdown"></button>
+            <button type="button" id="export-csv" data-i18n="export.csv"></button>
+            <output id="export-status" aria-live="polite"></output>
+          </div>
+        </section>
+      </section>
 
-    <section class="p2-panel" aria-labelledby="p6-heading">
-      <div class="panel-title"><div><h2 id="p6-heading" data-i18n="p6.heading"></h2></div></div>
-      <p class="lede" data-i18n="p6.lede"></p>
-      <div id="p6-calibration" class="p2-figures"></div>
-      <div id="p6-stenosis" class="p2-figures"></div>
-      <div id="p6-liver" class="p2-figures"></div>
-      <p class="p2-boundary" data-i18n="p6.liverScope"></p>
-    </section>
-
-    <section class="p2-panel" aria-labelledby="p3-heading">
-      <div class="panel-title">
-        <div><h2 id="p3-heading" data-i18n="p3.heading"></h2></div>
-      </div>
-      <p class="lede" data-i18n="p3.lede"></p>
-      <div class="p2-grid">
-        <div class="p2-card">
-          <h3 data-i18n="p3.surrogateHeading"></h3>
-          <div id="p3-surrogate" class="p2-figures"></div>
-          <h4 data-i18n="p3.inverseHeading"></h4>
-          <div id="p3-inverse" class="p2-figures"></div>
-          <details class="detail-fold">
-            <summary data-i18n="detail.show"></summary>
-            <table class="p2-table">
-              <thead><tr><th data-i18n="p3.colCaseId"></th><th data-i18n="p3.colFeasible"></th><th data-i18n="p3.colPeak"></th><th data-i18n="p3.colRounds"></th></tr></thead>
-              <tbody id="p3-inverse-body"></tbody>
-            </table>
-          </details>
-        </div>
-        <div class="p2-card">
-          <h3 data-i18n="p3.calibrationHeading"></h3>
-          <div id="p3-calibration" class="p2-figures"></div>
-          <h3 data-i18n="p3.fieldHeading"></h3>
-          <div id="p3-field-route" class="p2-figures"></div>
-          <details class="detail-fold">
-            <summary data-i18n="detail.show"></summary>
-            <table class="p2-table">
-              <thead><tr><th data-i18n="p3.colFamily"></th><th data-i18n="p3.colFnoErr"></th><th data-i18n="p3.colHybridErr"></th><th data-i18n="p3.colRecovered"></th></tr></thead>
-              <tbody id="p3-field-body"></tbody>
-            </table>
-          </details>
-          <h3 data-i18n="p3.acquisitionHeading"></h3>
-          <p class="lede" data-i18n="p3.acquisitionLede"></p>
-          <div id="p3-acquisition" class="p2-figures"></div>
-          <details class="detail-fold">
-            <summary data-i18n="detail.show"></summary>
-            <table class="p2-table">
-              <thead><tr><th data-i18n="p3.colProtocol"></th><th data-i18n="p3.colOemClass"></th><th data-i18n="p3.colSpectrum"></th><th data-i18n="p3.colAcqMode"></th><th data-i18n="p3.colHuFactor"></th></tr></thead>
-              <tbody id="p3-acquisition-body"></tbody>
-            </table>
-          </details>
-        </div>
-      </div>
-      <p class="p2-boundary" data-i18n="p3.boundary"></p>
-      <p class="p1-placeholder" data-i18n="p3.placeholder"></p>
-    </section>
-
-    <section class="p2-panel" aria-labelledby="export-heading">
-      <div class="panel-title"><div><h2 id="export-heading" data-i18n="export.heading"></h2></div></div>
-      <p class="lede" data-i18n="export.lede"></p>
-      <div class="export-bar">
-        <span data-i18n="export.detail"></span>
-        <button type="button" id="export-json" data-i18n="export.json"></button>
-        <button type="button" id="export-markdown" data-i18n="export.markdown"></button>
-        <button type="button" id="export-csv" data-i18n="export.csv"></button>
-        <output id="export-status" aria-live="polite"></output>
-      </div>
-    </section>
+    </div>
   </main>
   <footer><span data-i18n="footer.text"></span></footer>
   <script type="module" src="./app.mjs"></script>

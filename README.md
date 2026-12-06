@@ -1,4 +1,4 @@
-# Flowline — hemodynamics sandbox P0–P3
+# Flow-Image — hemodynamics sandbox P0–P3
 
 > **Research prototype only. Not clinical decision support and not a treatment or scan-protocol recommendation.**
 

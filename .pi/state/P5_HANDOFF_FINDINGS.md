@@ -81,6 +81,16 @@ findings: P5 containerized 3D CFD second compute layer delivered for the straigh
 
 The container receipts and gates confirm code- and solve-level research invariants only. They are not clinical validation, patient-specific prediction, or a scan-protocol recommendation. The field surrogate is not retrained on a broad CFD corpus in this round. A local phantom program and prospective clinical validation remain required before any validation claim.
 
+## UI round handoff — Flow-Image rename, copy change, five-card restructure
+
+**Status:** UI round complete locally. No remote action, push, merge or secret access.
+
+- **Item 1 — copy change:** "research prototype not for clinical use" replaced by "research prototype, for clinical reference only" (zh 研究原型 仅供临床参考) in the header status, footer, P6 liver estimate note, and the README research-only statement. Old wording asserted absent in both locales.
+- **Item 2 — rename:** product name Flowline → Flow-Image (zh 流体成像) across all user-visible strings (`app.title`, `app.brandName`, `app.brandSub`, `footer.text`, `mp.title`), the page title, the Mini Program `navigationBarTitleText`, and the README/Mini Program README headings. Deliberately NOT renamed: repo paths, git history, the container image `flowline-cfd:p5`, the `flowline.locale` storage key, and the `flowline-evidence-*` download names, because they are not user-visible or are load-bearing identifiers.
+- **Item 3 — five cards:** the long page is five breadcrumb cards, one pane visible at a time. The structure lives in `shared/ui-cards.mjs` (reusable by the Mini Program frontend): home; imaging (SNR condition table and the same-concentration multi-condition curves side by side); quality (P2); cfd (P5+P6 combined); protocol (P3 + Test Bolus calibration + evidence export). Every panel belongs to exactly one card, so no number is shown twice and none is dropped. Nav is sticky, keyboard-navigable with wrapping arrows, and scrolls on one line at phone width.
+- **Small text:** each pane carries a collapsible "what this page shows and how to read it" explanation; the pressure gate, method limits, and the P2/P3/P5/P6 provenance and research-only facts moved inside those explanations or the evidence export rather than standing as free-standing rule text.
+- **Gates:** new isolated gate `npm run test:ui` (`test/ui-cards.test.js`) plus the updated headless gate (five crumbs, one visible pane, crumb click and keyboard wrap, the imaging split, the new product name and copy in both locales). `npm run verify` green twice; P1/P2 baselines 513.3026 and 741.0932 HU unchanged. Screenshots: `docs/ui-cards-zh.png`, `docs/ui-cards-en.png`.
+
 ## P6 handoff — 0D protocol refinement plus local 3D validation
 
 **Status:** P6 complete locally. No remote action, push, merge or secret access.

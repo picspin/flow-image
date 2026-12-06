@@ -8,6 +8,10 @@ import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { BIFURCATION_CALIBRATIONS, getStenosisKernel } from "../shared/transfer-kernels.mjs";
 import { assessStenosisRoi } from "../shared/stenosis-assessment.mjs";
 import { liverPortalVeinDelayS } from "../shared/liver-dual-input.mjs";
+import { HOME_METRIC_IDS, homeMetrics } from "../shared/home-metrics.mjs";
+import { catalogEntries, catalogSummary } from "../shared/contrast-catalog.mjs";
+import { referenceList, renderCitationMarker } from "../shared/citations.mjs";
+import { bifurcationFamilyFor, scenarioValidation, validationPanelsFor } from "../shared/scenario-validation.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { buildP3Report } from "../shared/p3-pipeline.mjs";
@@ -242,18 +246,33 @@ function drawChart(result) {
 function metric(label, value, helper, tone = "") { return `<div class="metric ${tone}"><span>${label}</span><strong>${value}</strong><em>${helper}</em></div>`; }
 function renderMetrics(result) {
   const m = result.metrics; const p = m.contrastPressure;
-  const pressureTone = p.totalPsi >= 299.9 ? "warning" : "good";
-  const cnrTone = m.cnrSatisfiesSoftConstraint ? "good" : "warning";
-  $("metrics").innerHTML = [
-    metric(t("metric.roiPeak"), `${formatted(m.peakHu)} HU`, t("metric.roiPeakHelper", { label: result.metadata.evaluation.label, target: m.targetHu }), m.peakHu >= m.targetHu ? "good" : "warning"),
-    metric(t("metric.timeToPeak"), `${formatted(m.peakTimeS)} s`, t("metric.timeToPeakHelper")),
-    metric(t("metric.targetWindow"), `${formatted(m.timeAboveTargetS)} s`, t("metric.targetWindowHelper", { target: m.targetHu })),
-    metric(t("metric.totalIodine"), `${formatted(m.totalIodineG)} gI`, t("metric.totalIodineHelper")),
-    metric(t("metric.effectiveRate"), `${formatted(m.effectiveContrastRateMlS, 2)} mL/s`, result.phasePlan[0].limited ? t("metric.rateClamped") : t("metric.rateConstant")),
-    metric(t("metric.systemPressure"), `${formatted(p.totalPsi)} psi`, t("metric.systemPressureHelper", { catheter: formatted(p.catheterPsi) }), pressureTone),
-    metric(t("metric.cnrProxy"), `${formatted(m.cnrProxyAtPeak)}`, t("metric.cnrHelper", { reference: result.metadata.imaging.cnrReferenceMin }), cnrTone),
-    metric(t("metric.coCbv"), `${formatted(result.coLMin, 1)} L/min`, t("metric.coCbvHelper", { source: t(`metric.coSource.${result.metadata.coSource}`), cbv: formatted(Math.round(result.centralBloodVolumeMl)) }))
-  ].join("");
+  const safety = m.injectionSafety;
+  // The sidebar is ten metrics, ordered by the shared registry so the page and
+  // the evidence export agree. The SNR metric comes from the image-quality
+  // module and the safety metric from the L1 pressure path (advisory only).
+  const metrics = homeMetrics({ result, imageQuality: lastReport.imageQuality?.assessment ?? null });
+  const helperFor = (id) => {
+    switch (id) {
+      case "roiPeak": return t("metric.roiPeakHelper", { label: result.metadata.evaluation.label, target: m.targetHu });
+      case "timeToPeak": return t("metric.timeToPeakHelper");
+      case "targetWindow": return t("metric.targetWindowHelper", { target: m.targetHu });
+      case "totalIodine": return t("metric.totalIodineHelper");
+      case "effectiveRate": return result.phasePlan[0].limited ? t("metric.rateClamped") : t("metric.rateConstant");
+      case "systemPressure": return t("metric.systemPressureHelper", { catheter: formatted(p.catheterPsi) });
+      case "cnrProxy": return t("metric.cnrHelper", { reference: result.metadata.imaging.cnrReferenceMin });
+      case "snr": return t("metric.snrHelper");
+      case "injectionSafety": return t("metric.safetyHelper");
+      case "coCbv": return t("metric.coCbvHelper", { source: t(`metric.coSource.${result.metadata.coSource}`), cbv: formatted(Math.round(result.centralBloodVolumeMl)) });
+      default: return "";
+    }
+  };
+  const valueFor = (entry) => {
+    if (entry.value == null) return "—";
+    if (entry.id === "injectionSafety") return t(`metric.safety${entry.value[0].toUpperCase()}${entry.value.slice(1)}`);
+    if (entry.id === "snr") return formatted(entry.value);
+    return `${formatted(entry.value)}${entry.unit ? ` ${entry.unit}` : ""}`;
+  };
+  $("metrics").innerHTML = metrics.map((entry) => metric(t(entry.labelKey), valueFor(entry), helperFor(entry.id), entry.tone)).join("");
   $("property-state").innerHTML = [
     `<span>${t("property.contrastViscosity", { value: formatted(result.phasePlan[0].viscosityMpaS, 2), temp: result.metadata.contrast.temperatureC })}</span>`,
     `<span>${t("property.contrastDensity", { value: formatted(result.phasePlan[0].densityKgM3) })}</span>`,
@@ -270,6 +289,27 @@ function renderMetrics(result) {
   $("phase-saline").style.flex = result.phasePlan[1].durationS;
   $("phase-contrast").textContent = t("phase.contrast", { duration: formatted(result.phasePlan[0].durationS) });
   $("phase-saline").textContent = t("phase.saline", { duration: formatted(result.phasePlan[1].durationS) });
+  renderSafetyPanel(result);
+}
+
+// P7 item 5: the injection-safety indicators sit beside HU, CNR, and total
+// pressure. Every value is advisory; the panel states so and never reads as a
+// diagnosis. The risk level and the flags come from shared/injection-safety.mjs.
+function renderSafetyPanel(result) {
+  const safety = result.metrics.injectionSafety;
+  const riskLabel = t(`metric.safety${safety.riskLevel[0].toUpperCase()}${safety.riskLevel.slice(1)}`);
+  const flagText = safety.flags.length === 0 ? t("safety.rateWithin") : safety.flags.map((flag) => t(`safety.flag.${flag.id}`)).join(" ");
+  $("safety").innerHTML = [
+    figure(t("safety.gauge"), safety.gauge),
+    figure(t("safety.plannedRate"), `${formatted(safety.plannedRateMlS, 1)} mL/s`),
+    figure(t("safety.ratedMax"), safety.ratedMaxMlS == null ? "—" : `${formatted(safety.ratedMaxMlS, 1)} mL/s`),
+    figure(t("safety.rateMargin"), safety.rateMarginMlS == null ? "—" : `${formatted(safety.rateMarginMlS, 1)} mL/s`),
+    figure(t("safety.needleTip"), `${formatted(safety.needleTipPressurePsi)} psi`),
+    figure(t("safety.pressureMargin"), `${formatted(safety.pressureMarginPsi)} psi`),
+    figure(t("safety.riskLevel"), riskLabel),
+    figure(t("safety.extravasation"), safety.extravasationRiskFraction == null ? "—" : `${(safety.extravasationRiskFraction * 100).toFixed(2)}%`)
+  ].join("");
+  $("safety").insertAdjacentHTML("beforeend", `<p class="iq-note">${flagText}</p><p class="iq-note">${t("safety.venflonNote")}</p>`);
 }
 
 // SNR / noise layer: HU alone is not a protocol recommendation, so this panel
@@ -316,9 +356,13 @@ function renderImageQuality(result) {
 function refresh() {
   const input = readInput(); updateControls(input);
   // update after CO fallback changes its UI slider
-  const result = simulate(readInput()); drawChart(result); renderMetrics(result);
+  const result = simulate(readInput()); drawChart(result);
   lastReport.result = result;
+  // The sidebar's SNR metric reads the image-quality assessment, so score the
+  // image quality before the metrics render.
   renderImageQuality(result);
+  renderMetrics(result);
+  renderCatalogPanel();
   renderCrossVendorDemo();
   renderP2Panel();
   renderP5Panel();
@@ -424,45 +468,63 @@ function renderP2Panel() {
   lastReport.p2 = report;
 }
 
-// P6 shows compact clinician-facing calibration status. The actual receipt tables
-// remain in the evidence export; P6 never brings a 3D solve into inverse search.
+// P6 shows compact clinician-facing calibration status, SCOPED to the current
+// scenario's injection site (shared/scenario-validation.mjs). The actual receipt
+// tables remain in the evidence export; P6 never brings a 3D solve into inverse
+// search. A sub-panel the scenario does not validate is emptied and hidden.
 function renderP6Panel(result) {
-  const calibration = result.metadata.bifurcationCalibration;
-  const kernel = result.metadata.targetKernel;
-  const calibratedKernel = kernel.bifurcationClass ? BIFURCATION_CALIBRATIONS[kernel.bifurcationClass] : null;
-  const currentGeometry = $("p1-geometry").value;
-  const stenosisId = ["stenosis_30_49", "stenosis_50_69", "stenosis_70_99"].includes(currentGeometry) ? currentGeometry : "stenosis_50_69";
-  const stenosis = assessStenosisRoi({
-    aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
-    gradeId: stenosisId,
-    targetHu: result.metadata.evaluation.targetHu,
-    huPerMgIMl: result.metadata.imaging.huPerMgIMl
-  });
-  const statusLabel = calibration.available ? t("p6.calibrated") : calibration.status;
-  $("p6-calibration").innerHTML = [
-    figure(t("p6.bifurcationStatus"), statusLabel),
-    figure(t("p6.caseCount"), `${calibration.caseCount}/${calibration.casePlan?.length ?? 0}`),
-    figure(t("p6.kernelDelay"), `${formatted(calibratedKernel?.delayS ?? 0, 3)} s`),
-    figure(t("p6.kernelDispersion"), `${formatted(calibratedKernel?.extraDispersionS ?? 0, 3)} s`),
-    figure(t("p6.kernelAttenuation"), formatted(calibratedKernel?.attenuation ?? 1, 3))
-  ].join("");
-  $("p6-stenosis").innerHTML = [
-    figure(t("p6.stenosis"), getStenosisKernel(stenosisId).label),
-    figure(t("p6.filling"), t(`p6.uniformity.${stenosis.downstreamSpatialFilling.uniformity}`)),
-    figure(t("p6.pseudoRisk"), t(`p6.risk.${stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk}`)),
-    figure(t("p6.ctFfrBoundary"), "—")
-  ].join("");
-  renderLiverPanel(result);
+  const scenario = result.metadata.evaluation.id;
+  const panels = validationPanelsFor(scenario);
+  const show = (id) => panels.includes(id);
+  const setPanel = (id, html) => { const node = $(id); node.hidden = !show(id); node.innerHTML = show(id) ? html : ""; };
+
+  // Bifurcation: only the family this scenario's injection site validates.
+  const family = bifurcationFamilyFor(scenario);
+  if (family) {
+    const calibration = BIFURCATION_CALIBRATIONS[family];
+    const statusLabel = calibration.status === "calibrated_openfoam" ? t("p6.calibrated") : calibration.status;
+    setPanel("p6-bifurcation", [
+      figure(t("p6.bifurcationStatus"), statusLabel),
+      figure(t("p6.caseCount"), `${calibration.caseCount}/${calibration.casePlan?.length ?? 0}`),
+      figure(t("p6.kernelDelay"), `${formatted(calibration.delayS ?? 0, 3)} s`),
+      figure(t("p6.kernelDispersion"), `${formatted(calibration.extraDispersionS ?? 0, 3)} s`),
+      figure(t("p6.kernelAttenuation"), formatted(calibration.attenuation ?? 1, 3))
+    ].join(""));
+  } else setPanel("p6-bifurcation", "");
+
+  // Stenosis: a coronary/arterial panel, shown only where the scenario validates it.
+  if (show("p6-stenosis")) {
+    const currentGeometry = $("p1-geometry").value;
+    const stenosisId = ["stenosis_30_49", "stenosis_50_69", "stenosis_70_99"].includes(currentGeometry) ? currentGeometry : "stenosis_50_69";
+    const stenosis = assessStenosisRoi({
+      aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
+      gradeId: stenosisId,
+      targetHu: result.metadata.evaluation.targetHu,
+      huPerMgIMl: result.metadata.imaging.huPerMgIMl
+    });
+    setPanel("p6-stenosis", [
+      figure(t("p6.stenosis"), getStenosisKernel(stenosisId).label),
+      figure(t("p6.filling"), t(`p6.uniformity.${stenosis.downstreamSpatialFilling.uniformity}`)),
+      figure(t("p6.pseudoRisk"), t(`p6.risk.${stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk}`)),
+      figure(t("p6.ctFfrBoundary"), "—")
+    ].join(""));
+  } else setPanel("p6-stenosis", "");
+
+  // Liver: only under abdominal liver CTA.
+  if (show("p6-liver")) { $("p6-liver").hidden = false; renderLiverPanel(result); } else setPanel("p6-liver", "");
+  // The reference list is shown only when a panel actually cites it, so CCTA and
+  // the other non-liver scenarios do not carry a list nothing points to.
+  renderReferenceList(show("p6-liver"));
 }
 
 // The liver panel states precisely what is enabled (the injection protocol, which
 // runs on the same L1 Hagen-Poiseuille path plus the hard pressure cutoff) and
 // what is gated (the liver-bed enhancement prediction, a literature estimate).
-// The gate row is the only place a reader can see whether the dual-input form
-// is internally consistent with the published curves.
+// The estimate carries superscript citations resolving against the reference list.
 function renderLiverPanel(result) {
   const dual = result.metadata.dualInput;
   const summary = result.metadata.liverDualInput;
+  const refs = renderCitationMarker(referenceList().map((reference, index) => ({ index: index + 1, id: reference.id })), { group: true });
   if (!dual || !summary) {
     $("p6-liver").innerHTML = [
       figure(t("p6.liverHeading"), t("p6.liverEnabled")),
@@ -475,7 +537,7 @@ function renderLiverPanel(result) {
   const gate = (label, pass) => figure(label, pass ? t("p6.liverGatePass") : t("p6.liverGateFail"));
   $("p6-liver").innerHTML = [
     figure(t("p6.liverHeading"), t("p6.liverEnabled")),
-    figure(t("p6.liverGated"), t("p6.liverEstimateNote")),
+    figure(t("p6.liverGated"), `${t("p6.liverEstimateNote")}${refs}`),
     figure(t("p6.liverArterialWeight"), formatted(p.arterialWeight, 2)),
     figure(t("p6.liverPortalWeight"), formatted(p.portalWeight, 2)),
     figure(t("p6.liverArterialDelay"), `${formatted(p.hepaticArterialDelayS, 1)} s`),
@@ -487,6 +549,48 @@ function renderLiverPanel(result) {
     gate(t("p6.liverGatePhases"), gates.arterialBeforePortal.pass),
     gate(t("p6.liverGateMagnitude"), gates.magnitude.pass)
   ].join("");
+}
+
+// The reusable reference list: every citation marker in a panel resolves here.
+// It is hidden when no panel cites it, so a scenario without citations does not
+// carry an orphaned list.
+function renderReferenceList(visible = true) {
+  const node = $("p6-references");
+  node.hidden = !visible;
+  if (!visible) { $("reference-list").innerHTML = ""; return; }
+  $("reference-list").innerHTML = referenceList().map((reference) => {
+    const claim = t(`citation.claim.${reference.id}`);
+    return `<li id="ref-${reference.id}"><span class="ref-short">${t(`citation.${reference.id}`)}</span><span class="ref-claim">${claim}</span></li>`;
+  }).join("");
+}
+
+// P7 item 1: the contrast catalog with per-cell provenance and the registered
+// EU-SmPC / operator-table conflicts. Conflicts are shown, never resolved
+// silently: the EU main value is the one in the physics catalog.
+function renderCatalogPanel() {
+  const entries = catalogEntries();
+  const summary = catalogSummary();
+  $("catalog-summary").innerHTML = [
+    figure(t("catalog.total"), String(summary.total)),
+    figure(t("catalog.runnable"), String(summary.runnable)),
+    figure(t("catalog.newlyAdded"), String(summary.newlyAdded)),
+    figure(t("catalog.referenceOnly"), String(summary.referenceOnly)),
+    figure(t("catalog.conflicts"), String(summary.conflictCount))
+  ].join("");
+  $("catalog-body").innerHTML = entries.map((entry) => {
+    const provenanceLabels = [...new Set(Object.values(entry.provenance))].map((label) => t(`catalog.provenance.${label}`)).join(" / ");
+    const badge = entry.newlyAdded ? ` <span class="new-badge">${t("catalog.newBadge")}</span>` : "";
+    return `<tr>
+      <td>${entry.name}${badge}</td>
+      <td>${entry.genericName}</td>
+      <td>${entry.iodineMgMl}</td>
+      <td>${entry.viscosity37 == null ? "—" : formatted(entry.viscosity37, 1)}</td>
+      <td>${entry.osmolality == null ? "—" : entry.osmolality}</td>
+      <td>${provenanceLabels}</td>
+      <td class="${entry.conflict ? "bad" : "ok"}">${entry.conflict ? t("catalog.conflictYes") : t("catalog.conflictNo")}</td>
+      <td class="${entry.selectable ? "ok" : ""}">${entry.selectable ? t("catalog.selectableYes") : t("catalog.selectableNo")}</td>
+    </tr>`;
+  }).join("");
 }
 
 // P5 second compute layer: the machine-readable straight-tube CFD receipt.

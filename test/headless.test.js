@@ -184,7 +184,7 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     await cdp.evaluate("(() => { const s = document.getElementById('ct-type'); s.value = 'eid_wide_detector'; s.dispatchEvent(new Event('change')); })()");
     await new Promise((r) => setTimeout(r, 60));
     assert.match(await cdp.evaluate("document.getElementById('tube-voltage-out').textContent"), /kVp$/, "EID ladder must display kVp");
-    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').max"), "4", "EID ladder must expose 5 kVp stops");
+    assert.equal(await cdp.evaluate("document.getElementById('tube-voltage').max"), "7", "EID ladder must expose 8 kVp stops (70-140 in 10 kVp steps)");
     await cdp.evaluate("(() => { const s = document.getElementById('ct-type'); s.value = 'pcct_cdte'; s.dispatchEvent(new Event('change')); })()");
     await new Promise((r) => setTimeout(r, 60));
     assert.equal(await cdp.evaluate("document.getElementById('tube-voltage-out').textContent"), "70keV", "restoring CdTe PCCT restores the keV ladder");
@@ -200,10 +200,32 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(await cdp.evaluate("document.getElementById('p5-heading').textContent"), /P5/);
     assert.ok((await cdp.evaluate("document.querySelectorAll('#p5-cfd .p2-figure').length")) >= 5, "P5 CFD gate figures must render");
 
+    // P7 item 3: the local-validation panels are scoped to the scenario. Under
+    // the default CCTA scenario the liver panel is hidden and the coronary
+    // bifurcation panel is shown.
+    assert.equal(await cdp.evaluate("document.getElementById('p6-liver').hidden"), true, "CCTA must not show the liver panel");
+    assert.equal(await cdp.evaluate("document.getElementById('p6-liver').innerHTML.trim()"), "", "CCTA must not carry liver content");
+    assert.equal(await cdp.evaluate("document.getElementById('p6-bifurcation').hidden"), false, "CCTA shows its coronary bifurcation panel");
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p6-bifurcation .p2-figure').length")) >= 3, "the bifurcation panel must render its receipt figures");
+    assert.equal(await cdp.evaluate("document.getElementById('p6-references').hidden"), true, "CCTA cites nothing so the reference list must be hidden");
+    // Switching to liver CTA flips the scope: liver shown, bifurcation/stenosis hidden.
+    await cdp.evaluate("(() => { const s = document.getElementById('scenario'); s.value = 'abdominal_liver_cta'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(await cdp.evaluate("document.getElementById('p6-liver').hidden"), false, "liver CTA must show the liver panel");
+    assert.equal(await cdp.evaluate("document.getElementById('p6-bifurcation').hidden"), true, "liver CTA must not show the coronary bifurcation panel");
+    assert.equal(await cdp.evaluate("document.getElementById('p6-stenosis').hidden"), true, "liver CTA must not show the stenosis panel");
+    assert.match(await cdp.evaluate("document.getElementById('p6-liver').textContent"), /门静脉/, "the liver panel must render its dual-input figures");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#p6-liver sup.cite').length") >= 1, true, "the liver estimate must carry a citation marker");
+    assert.equal(await cdp.evaluate("document.getElementById('p6-references').hidden"), false, "liver CTA shows the reference list");
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#reference-list li').length")) >= 3, "the reference list must render its anchors");
+    // Restore CCTA for the remaining checks.
+    await cdp.evaluate("(() => { const s = document.getElementById('scenario'); s.value = 'ccta'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await new Promise((r) => setTimeout(r, 80));
+
     // SNR / noise layer renders: the anatomy window and per-condition quality.
     assert.match(await cdp.evaluate("document.getElementById('iq-heading').textContent"), /SNR/);
     assert.ok((await cdp.evaluate("document.querySelectorAll('#iq-summary .p2-figure').length")) >= 4, "SNR summary figures must render");
-    assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr').length"), 58, "every registered condition must be scored for SNR");
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr').length"), 64, "every registered condition must be scored for SNR");
     // Unsuitable conditions are folded: they are in the DOM but hidden until the
     // toggle is used, so the page body is not dominated by a long failing list.
     const folded = await cdp.evaluate("document.querySelectorAll('#iq-table-body tr.iq-folded').length");
@@ -216,8 +238,24 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.equal(await cdp.evaluate("document.getElementById('iq-toggle').getAttribute('aria-expanded')"), "true");
     await cdp.evaluate("document.getElementById('iq-toggle').click()");
     assert.equal(await cdp.evaluate("document.querySelectorAll('#iq-table-body tr.iq-folded:not([hidden])').length"), 0, "the toggle must fold them back");
+    // The home sidebar carries ten metrics now (SNR and injection safety added).
+    assert.equal(await cdp.evaluate("document.querySelectorAll('#metrics .metric').length"), 10, "the sidebar must carry ten metrics");
+    const metricLabels = await cdp.evaluate("[...document.querySelectorAll('#metrics .metric span')].map((n) => n.textContent)");
+    assert.ok(metricLabels.includes("SNR"), "the SNR metric must be surfaced on the home sidebar");
+    assert.ok(metricLabels.includes("注射安全"), "the injection-safety metric must be surfaced on the home sidebar");
+    // The injection-safety panel renders its advisory figures.
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#safety .p2-figure').length")) >= 6, "the injection-safety panel must render its indicators");
+    assert.match(await cdp.evaluate("document.getElementById('safety-heading').textContent"), /注射安全/);
+    // The contrast catalog renders one row per agent with a provenance column.
+    const catalogRows = await cdp.evaluate("document.querySelectorAll('#catalog-body tr').length");
+    assert.equal(catalogRows, 16, `the contrast catalog must list every agent, saw ${catalogRows}`);
+    assert.match(await cdp.evaluate("document.getElementById('catalog-heading').textContent"), /对比剂目录/);
+    // The concentrations added this round are exposed as added, not left for a
+    // reader to diff against the previous catalog by hand.
+    const badges = await cdp.evaluate("document.querySelectorAll('#catalog-body .new-badge').length");
+    assert.equal(badges, 8, `the eight added concentrations must carry the added badge, saw ${badges}`);
     // The CO/CBV helper no longer overflows: it uses a short source label and an integer volume.
-    const coCbv = await cdp.evaluate("document.querySelectorAll('#metrics .metric em')[7].textContent");
+    const coCbv = await cdp.evaluate("[...document.querySelectorAll('#metrics .metric em')].at(-1).textContent");
     assert.doesNotMatch(coCbv, /estimated_from_demographics/, "the raw CO-source slug must not be shown");
     assert.match(coCbv, /^\S+ \d+ mL$/, `CO/CBV helper must be short, saw: ${coCbv}`);
 

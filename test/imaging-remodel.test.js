@@ -43,11 +43,12 @@ test("EID-CT is split into wide-detector and dual-source as separate types, neve
 });
 
 test("tube voltage is an independent control with a realistic multi-value range", () => {
-  // EID-CT: the vendor-selectable tube potential set, kVp.
+  // EID-CT: the vendor-selectable tube potential set, kVp, in 10 kVp steps.
   const eid = energyLadderRange("eid_wide_detector");
   assert.equal(eid.unit, "kVp");
+  assert.equal(eid.step, 10, "the EID ladder advances in 10 kVp steps");
   assert.ok(eid.steps.length >= 5, `EID-CT must offer a realistic kVp set, saw ${eid.steps.length}`);
-  for (const required of [70, 80, 100, 120, 140]) assert.ok(eid.steps.includes(required), `EID-CT must offer ${required} kVp`);
+  for (const required of [70, 80, 90, 100, 110, 120, 130, 140]) assert.ok(eid.steps.includes(required), `EID-CT must offer ${required} kVp`);
   // PCCT: virtual monoenergetic energy, keV, 40-190 in 10 keV steps.
   const pcct = energyLadderRange("pcct_cdte");
   assert.equal(pcct.unit, "keV");

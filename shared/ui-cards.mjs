@@ -11,7 +11,7 @@
  * places and no panel can be dropped by the restructure.
  */
 
-export const UI_CARD_VERSION = "ui-cards-v1";
+export const UI_CARD_VERSION = "ui-cards-v2";
 
 /**
  * The five cards, in breadcrumb order. `titleKey` / `hintKey` / `guideKey`
@@ -22,7 +22,9 @@ export const UI_CARDS = Object.freeze([
   Object.freeze({
     id: "home", index: 1,
     titleKey: "card.homeTitle", hintKey: "card.homeHint", guideKey: "guide.home",
-    panels: Object.freeze(["workbench", "methods"]),
+    // The workbench, its method notes, the injection-safety panel, and the
+    // contrast-catalog provenance table.
+    panels: Object.freeze(["workbench", "methods", "safety", "catalog"]),
     split: false
   }),
   Object.freeze({
@@ -42,7 +44,9 @@ export const UI_CARDS = Object.freeze([
   Object.freeze({
     id: "cfd", index: 4,
     titleKey: "card.cfdTitle", hintKey: "card.cfdHint", guideKey: "guide.cfd",
-    // P5 (containerized CFD receipt) and P6 (bifurcation/stenosis/liver) are one pane.
+    // P5 (containerized CFD receipt) and P6 (scenario-scoped bifurcation/stenosis/
+    // liver panels plus the reference list). Which P6 sub-panels render is decided
+    // per scenario by shared/scenario-validation.mjs, not by this card.
     panels: Object.freeze(["p5", "p6"]),
     split: false
   }),

@@ -20,6 +20,8 @@
  */
 
 import { assessStenosisRoi } from "./stenosis-assessment.mjs";
+import { scenarioValidation } from "./scenario-validation.mjs";
+import { referenceList } from "./citations.mjs";
 
 export const EVIDENCE_EXPORT_VERSION = "evidence-export-v2";
 
@@ -83,7 +85,7 @@ function protocolSection(t, result) {
 function resultsSection(t, result) {
   const m = result.metrics;
   const pressure = m.contrastPressure;
-  return section("results", t("export.section.results"), [
+  const rows = [
     row(t("metric.roiPeak"), round(m.peakHu, 1), "HU", `${result.metadata.evaluation.label} ${t("iq.huFit")} ${m.targetHu} HU`),
     row(t("metric.timeToPeak"), round(m.peakTimeS, 2), "s"),
     row(t("metric.targetWindow"), round(m.timeAboveTargetS, 2), "s", `≥ ${m.targetHu} HU`),
@@ -91,7 +93,21 @@ function resultsSection(t, result) {
     row(t("metric.effectiveRate"), round(m.effectiveContrastRateMlS, 2), "mL/s"),
     row(t("metric.systemPressure"), round(pressure.totalPsi, 1), "psi", `${t("controls.catheter")} ${round(pressure.catheterPsi, 1)} psi`),
     row(t("metric.cnrProxy"), round(m.cnrProxyAtPeak, 2), "", `${t("metric.cnrHelper", { reference: result.metadata.imaging.cnrReferenceMin })}`)
-  ]);
+  ];
+  // P7: the injection-safety indicators travel beside HU, CNR, and pressure. The
+  // advisory label travels with them so no reader mistakes them for a diagnosis.
+  const safety = m.injectionSafety;
+  if (safety) {
+    rows.push(
+      row(t("safety.gauge"), safety.gauge, "G", safety.ratedMaxMlS == null ? "" : `${t("safety.ratedMax")} ${round(safety.ratedMaxMlS, 1)} mL/s`),
+      row(t("safety.needleTip"), round(safety.needleTipPressurePsi, 2), "psi"),
+      row(t("safety.pressureMargin"), round(safety.pressureMarginPsi, 1), "psi", `${t("safety.pressureLimit")} ${safety.pressureLimitPsi} psi`),
+      row(t("safety.riskLevel"), t(`metric.safety${safety.riskLevel[0].toUpperCase()}${safety.riskLevel.slice(1)}`), "", t("safety.advisoryNote")),
+      row(t("safety.extravasation"), safety.extravasationRiskFraction == null ? null : percent(safety.extravasationRiskFraction, 2), "%")
+    );
+    if (safety.flags.length) rows.push(row(t("safety.heading"), safety.flags.map((flag) => t(`safety.flag.${flag.id}`)).join(" ")));
+  }
+  return section("results", t("export.section.results"), rows);
 }
 
 function imageQualitySection(t, imageQuality) {
@@ -100,17 +116,25 @@ function imageQualitySection(t, imageQuality) {
   const suitable = ranked.filter((entry) => entry.pass);
   const best = ranked[0];
   const conditionLabel = (entry) => `${t(`ctType.${entry.ctType}`)} ${entry.spectrum}`;
-  return {
-    section: section("imageQuality", t("iq.heading"), [
+  // A caller may supply the ranked condition table without a per-condition
+  // assessment; the table still travels and the summary rows degrade to "—".
+  const rows = [];
+  if (assessment) {
+    rows.push(
       row(t("iq.noise"), round(assessment.noiseHu, 1), "HU", `≤ ${assessment.maxNoiseHu} HU`),
       row(t("iq.cnr"), round(assessment.cnr, 2), "", `≥ ${assessment.cnrMin}`),
       row(t("iq.huFit"), assessment.huPass ? t("iq.pass") : t("iq.fail")),
       row(t("iq.gateCnr"), assessment.cnrPass ? t("iq.pass") : t("iq.fail")),
-      row(t("iq.gateNoise"), assessment.noisePass ? t("iq.pass") : t("iq.fail")),
-      row(t("iq.recommended"), conditionLabel(best)),
-      row(t("iq.suitable"), suitable.length),
-      row(t("iq.notSuitable"), ranked.length - suitable.length)
-    ]),
+      row(t("iq.gateNoise"), assessment.noisePass ? t("iq.pass") : t("iq.fail"))
+    );
+  }
+  rows.push(
+    row(t("iq.recommended"), best ? conditionLabel(best) : "—"),
+    row(t("iq.suitable"), suitable.length),
+    row(t("iq.notSuitable"), ranked.length - suitable.length)
+  );
+  return {
+    section: section("imageQuality", t("iq.heading"), rows),
     table: table("imageQuality.conditions", t("iq.heading"),
       [t("iq.colCondition"), t("iq.colNoise"), t("iq.colCnr"), t("iq.colVerdict")],
       ranked.map((entry) => [conditionLabel(entry), round(entry.noiseHu, 1), round(entry.cnr, 2), entry.pass ? t("iq.suitable") : t("iq.notSuitable")]))
@@ -179,34 +203,46 @@ function p3Sections(t, report) {
 }
 
 function p6Section(t, result) {
+  const scenario = result.metadata.evaluation.id;
+  const scope = scenarioValidation(scenario);
   const kernel = result.metadata.targetKernel;
   const calibration = result.metadata.bifurcationCalibration;
   const dual = result.metadata.dualInput;
   const liver = result.metadata.liverDualInput;
-  const stenosis = assessStenosisRoi({
-    aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
-    gradeId: "stenosis_50_69",
-    targetHu: result.metadata.evaluation.targetHu,
-    huPerMgIMl: result.metadata.imaging.huPerMgIMl
-  });
-  const rows = [
-    row(t("p6.bifurcationStatus"), calibration.status),
-    row(t("p6.caseCount"), calibration.caseCount, "", calibration.artifactRoot ?? ""),
-    row(t("p6.kernelDelay"), round(kernel.delayS, 4), "s"),
-    row(t("p6.kernelDispersion"), round(kernel.dispersionS, 4), "s"),
-    row(t("p6.kernelAttenuation"), round(kernel.attenuation, 4)),
-    row(t("p6.stenosis"), stenosis.grade.label),
-    row(t("p6.filling"), stenosis.downstreamSpatialFilling.uniformity),
-    row(t("p6.pseudoRisk"), stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk),
-    row(t("p6.ctFfrBoundary"), stenosis.downstreamSpatialFilling.ctFfrInterpretation)
-  ];
+  const rows = [];
+  // The evidence export follows the SAME scenario scoping as the page: a
+  // scenario only carries the local-validation rows its injection site has.
+  if (scope?.coronaryBifurcation || scope?.carotidBifurcation || scope?.aortoiliacBifurcation) {
+    rows.push(
+      row(t("p6.bifurcationStatus"), calibration.status),
+      row(t("p6.caseCount"), calibration.caseCount, "", calibration.artifactRoot ?? ""),
+      row(t("p6.kernelDelay"), round(kernel.delayS, 4), "s"),
+      row(t("p6.kernelDispersion"), round(kernel.dispersionS, 4), "s"),
+      row(t("p6.kernelAttenuation"), round(kernel.attenuation, 4))
+    );
+  }
+  if (scope?.stenosisGrades) {
+    const stenosis = assessStenosisRoi({
+      aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
+      gradeId: "stenosis_50_69",
+      targetHu: result.metadata.evaluation.targetHu,
+      huPerMgIMl: result.metadata.imaging.huPerMgIMl
+    });
+    rows.push(
+      row(t("p6.stenosis"), stenosis.grade.label),
+      row(t("p6.filling"), stenosis.downstreamSpatialFilling.uniformity),
+      row(t("p6.pseudoRisk"), stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk),
+      row(t("p6.ctFfrBoundary"), stenosis.downstreamSpatialFilling.ctFfrInterpretation)
+    );
+  }
   // The liver block states precisely what is enabled and what is gated: the
   // injection protocol is enabled (its own rows already travel in the protocol
   // and results sections), and the liver-bed enhancement prediction is a gated
-  // literature estimate.
-  rows.push(row(t("p6.liverEnabled"), t("p6.liverEnabled")));
-  rows.push(row(t("p6.liverGated"), t("p6.liverEstimateNote")));
-  if (dual && liver) {
+  // literature estimate with its citations.
+  if (scope?.liverDualInput || scope?.liverBedEnhancement) {
+    rows.push(row(t("p6.liverHeading"), t("p6.liverScope")));
+  }
+  if ((scope?.liverDualInput || scope?.liverBedEnhancement) && dual && liver) {
     const p = liver.parameters;
     const gates = liver.gates.gates;
     rows.push(row(t("p6.liverProvenance"), liver.provenanceClass, "", `locallyValidated=${liver.locallyValidated}`));
@@ -220,7 +256,12 @@ function p6Section(t, result) {
     rows.push(row(t("p6.liverGateOrder"), gates.delayOrdering.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
     rows.push(row(t("p6.liverGatePhases"), gates.arterialBeforePortal.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
     rows.push(row(t("p6.liverGateMagnitude"), gates.magnitude.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
+    // The literature citations travel with the estimate.
+    rows.push(row(t("p6.liverCitationLabel"), referenceList().map((reference) => t(`citation.${reference.id}`)).join(" ")));
   }
+  // A scenario with no local-validation evidence emits no section at all: an
+  // empty panel would read as "validated, nothing to show".
+  if (rows.length === 0) return null;
   return section("p6", t("p6.heading"), rows);
 }
 
@@ -261,7 +302,8 @@ export function buildEvidenceBundle({ locale, generatedAt, t, result, imageQuali
   if (p1Table) tables.push(p1Table);
   if (p2Parts) { sections.push(...p2Parts.sections); tables.push(...p2Parts.tables); }
   if (p3Parts) { sections.push(...p3Parts.sections); tables.push(...p3Parts.tables); }
-  sections.push(p6Section(t, result));
+  const localValidation = p6Section(t, result);
+  if (localValidation) sections.push(localValidation);
   const cfd = p5Section(t, p5);
   if (cfd) sections.push(cfd);
 

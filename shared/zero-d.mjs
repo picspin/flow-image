@@ -18,6 +18,9 @@
 import { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, concentrationToHu, getEvaluationCondition, getEvaluationKernel, getImagingCondition, patientAttenuationFactor } from "./imaging.mjs";
 import { bifurcationCalibrationStatus } from "./transfer-kernels.mjs";
 import { LIVER_DUAL_INPUT_PARAMETERS, buildLiverDualInputSummary } from "./liver-dual-input.mjs";
+import { assessInjectionSafety, dynamicPressurePsi } from "./injection-safety.mjs";
+
+export { dynamicPressurePsi };
 
 export { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, patientAttenuationFactor };
 
@@ -57,11 +60,40 @@ export const CONTRAST_AGENTS = Object.freeze({
     viscosityMpaS: { 20: 23.3, 37: 10.6 }, densityGml: { 20: null, 37: null },
     specificGravity37: 1.406, osmolalityMosmKg: 780, sourceStatus: "partially_verified"
   },
+  visipaque_270: {
+    // Added in P7. The EU SmPC lists no density for iodixanol; the US FDA label
+    // gives specific density, so this concentration becomes selectable. Its
+    // viscosity differs from the operator table (flagged in contrast-catalog.mjs).
+    id: "visipaque_270", name: "Visipaque 270", genericName: "Iodixanol",
+    manufacturer: "GE HealthCare", region: "EU SmPC viscosity / US FDA density", iodineMgMl: 270,
+    viscosityMpaS: { 20: 11.3, 37: 5.8 }, densityGml: { 20: 1.314, 37: 1.303 },
+    osmolalityMosmKg: 290, sourceStatus: "verified"
+  },
   visipaque_320: {
     id: "visipaque_320", name: "Visipaque 320", genericName: "Iodixanol",
     manufacturer: "GE HealthCare", region: "EU SmPC / US FDA density", iodineMgMl: 320,
     viscosityMpaS: { 20: 25.4, 37: 11.4 }, densityGml: { 20: 1.369, 37: 1.356 },
     osmolalityMosmKg: 290, sourceStatus: "verified"
+  },
+  isovue_300: {
+    // Added in P7 from the EU/US reference table; the FDA label gives specific
+    // gravity rather than density, so this stays reference-only (density null).
+    id: "isovue_300", name: "Isovue 300", genericName: "Iopamidol",
+    manufacturer: "Bracco", region: "US FDA label", iodineMgMl: 300,
+    viscosityMpaS: { 20: 8.8, 37: 4.7 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.339, osmolalityMosmKg: 616, sourceStatus: "partially_verified"
+  },
+  isovue_370: {
+    id: "isovue_370", name: "Isovue 370", genericName: "Iopamidol",
+    manufacturer: "Bracco", region: "US FDA label", iodineMgMl: 370,
+    viscosityMpaS: { 20: 20.9, 37: 9.4 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.405, osmolalityMosmKg: 796, sourceStatus: "partially_verified"
+  },
+  iomeron_300: {
+    id: "iomeron_300", name: "Iomeron 300", genericName: "Iomeprol",
+    manufacturer: "Bracco", region: "EU SmPC (mean +/- 95% CI)", iodineMgMl: 300,
+    viscosityMpaS: { 20: 8.1, 37: 4.5 }, densityGml: { 20: null, 37: null },
+    osmolalityMosmKg: 521, sourceStatus: "partially_verified"
   },
   iomeron_350: {
     id: "iomeron_350", name: "Iomeron 350", genericName: "Iomeprol",
@@ -75,11 +107,38 @@ export const CONTRAST_AGENTS = Object.freeze({
     viscosityMpaS: { 20: 27.5, 37: 12.6 }, densityGml: { 20: null, 37: null },
     osmolalityMosmKg: 726, sourceStatus: "partially_verified"
   },
+  xenetix_300: {
+    id: "xenetix_300", name: "Xenetix 300", genericName: "Iobitridol",
+    manufacturer: "Guerbet", region: "EU SmPC", iodineMgMl: 300,
+    viscosityMpaS: { 20: 11, 37: 6 }, densityGml: { 20: null, 37: null },
+    osmolalityMosmKg: 695, sourceStatus: "partially_verified"
+  },
   xenetix_350: {
     id: "xenetix_350", name: "Xenetix 350", genericName: "Iobitridol",
     manufacturer: "Guerbet", region: "EU SmPC", iodineMgMl: 350,
     viscosityMpaS: { 20: 21.0, 37: 10.0 }, densityGml: { 20: null, 37: null },
     osmolalityMosmKg: 915, sourceStatus: "partially_verified"
+  },
+  optiray_300: {
+    // Added in P7. The US FDA label gives 25 C viscosity and specific gravity,
+    // not density, so these stay reference-only (density null). The 37 C values
+    // are the label's 37 C row; the 20 C cell is left null on purpose.
+    id: "optiray_300", name: "Optiray 300", genericName: "Ioversol",
+    manufacturer: "Guerbet", region: "US FDA label", iodineMgMl: 300,
+    viscosityMpaS: { 20: null, 37: 5.5 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.352, osmolalityMosmKg: 651, sourceStatus: "partially_verified"
+  },
+  optiray_320: {
+    id: "optiray_320", name: "Optiray 320", genericName: "Ioversol",
+    manufacturer: "Guerbet", region: "US FDA label", iodineMgMl: 320,
+    viscosityMpaS: { 20: null, 37: 5.8 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.371, osmolalityMosmKg: 702, sourceStatus: "partially_verified"
+  },
+  optiray_350: {
+    id: "optiray_350", name: "Optiray 350", genericName: "Ioversol",
+    manufacturer: "Guerbet", region: "US FDA label", iodineMgMl: 350,
+    viscosityMpaS: { 20: null, 37: 9.0 }, densityGml: { 20: null, 37: null },
+    specificGravity37: 1.405, osmolalityMosmKg: 792, sourceStatus: "partially_verified"
   }
 });
 
@@ -412,6 +471,15 @@ export function simulate(input = createDefaultInput()) {
   const threshold = evaluation.targetHu;
   const timeAboveTargetS = completedPoints.filter((point) => point.hu >= threshold).length * dt;
   const cnrSatisfiesSoftConstraint = completedPoints[peakIndex].cnrProxy >= imaging.cnrReferenceMin;
+  // Injection-safety indicators (advisory only): read the SAME solved pressure the
+  // gate above used and compare the planned rate against the cannula's rating.
+  // This adds no physics and never upgrades to a diagnosis.
+  const injectionSafety = assessInjectionSafety({
+    catheter: p.catheter, plannedRateMlS: p.rateMlS,
+    effectiveRateMlS: phasePlan[0].effectiveFlowMlS, contrastVolumeMl: p.contrastVolumeMl,
+    viscosityMpaS: contrast.viscosityMpaS, densityKgM3: contrast.densityKgM3,
+    pressure: phasePlan[0].pressure, pressureLimitPsi: PRESSURE_LIMIT_PSI
+  });
   // The liver is the only dual-input bed. When the dual input is present, report
   // the arterial-chain / portal-chain / combined peaks and the explicit
   // acceptance gates. The result stays labeled a literature estimate; passing
@@ -440,6 +508,7 @@ export function simulate(input = createDefaultInput()) {
       effectiveSalineRateMlS: phasePlan[1].effectiveFlowMlS, contrastPressure: phasePlan[0].pressure,
       salinePressure: phasePlan[1].pressure, cnrProxyAtPeak: completedPoints[peakIndex].cnrProxy,
       cnrSatisfiesSoftConstraint,
+      injectionSafety,
       arterialPeakMgIml: target.arterial ? target.arterial[peakIndex].mgIml : null,
       portalPeakMgIml: target.portal ? target.portal[peakIndex].mgIml : null
     }
@@ -457,9 +526,13 @@ export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, ma
       const targetError = Math.abs(metrics.peakHu - targetHu);
       const platformDeficit = Math.max(0, minimumPlatformS - metrics.timeAboveTargetS);
       const cnrPenalty = Math.max(0, result.metadata.imaging.cnrReferenceMin - metrics.cnrProxyAtPeak);
-      candidates.push({ result, objective: targetError + 50 * platformDeficit + 20 * cnrPenalty + (pressureOk ? 0 : 1e6), pressureOk });
+      // Safety is a tie-breaker, never a hard reject: an equal-objective candidate
+      // with a lower advisory risk level ranks first. A high-risk candidate is
+      // never preferred when a safe one exists, but the search stays feasible.
+      const safetyRank = { low: 0, moderate: 1, high: 2 }[metrics.injectionSafety?.riskLevel] ?? 0;
+      candidates.push({ result, objective: targetError + 50 * platformDeficit + 20 * cnrPenalty + (pressureOk ? 0 : 1e6), safetyRank, pressureOk });
     }
   }
-  candidates.sort((a, b) => a.objective - b.objective || a.result.metrics.totalIodineG - b.result.metrics.totalIodineG);
+  candidates.sort((a, b) => a.objective - b.objective || a.safetyRank - b.safetyRank || a.result.metrics.totalIodineG - b.result.metrics.totalIodineG);
   return candidates[0] ?? null;
 }

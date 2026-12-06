@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
-import { createDefaultInput, optimizeProtocol, simulate } from "../shared/zero-d.mjs";
+import { CATHETERS, CONTRAST_AGENTS, createDefaultInput, optimizeProtocol, simulate } from "../shared/zero-d.mjs";
 import { BIFURCATION_CALIBRATIONS } from "../shared/transfer-kernels.mjs";
 import { FOUR_D_FLOW_ANCHORS, fourDFlowCoInput } from "../shared/four-d-flow-anchors.mjs";
-import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
+import { CROSS_VENDOR_DEMO_CONDITION_IDS, IMAGING_CONDITIONS, resolveImagingConditionId } from "../shared/imaging.mjs";
+import { ENERGY_LADDERS } from "../shared/spectrum.mjs";
+import { rankImagingConditions } from "../shared/image-quality.mjs";
+import { CELL_PROVENANCE, catalogConflicts, catalogEntries } from "../shared/contrast-catalog.mjs";
+import { citationMarker, referenceList } from "../shared/citations.mjs";
+import { scenarioValidation, validationPanelsFor } from "../shared/scenario-validation.mjs";
+import { HOME_METRIC_IDS, homeMetrics } from "../shared/home-metrics.mjs";
 import { localMixingToHu } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput, generateCaseLibrary, validateCaseRecord } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
@@ -141,4 +147,52 @@ const repro = loadReproducibilityComparison(cfdA);
 assert.ok(repro?.real, "P5: the committed second real run must be present for the reproducibility gate");
 assert.ok(repro.pass, `P5: two committed runs must agree within 1% (saw ${(repro.peakHuRelativeDifference * 100).toFixed(3)}%)`);
 
-console.log(`E2E smoke PASS: 0D (CCTA+CTPA) + P1 chain (local mixing + 4-condition HU) + cross-vendor demo + case library (${library.length} records) + P2 (STL cleaning ${p2a.regression.successes}/${p2a.regression.caseCount}, variable property, pulsatile, nozzle anchor) + P3 (surrogate peak err ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}%, inference ${p3.surrogate.inferenceMs.toFixed(3)} ms, inverse hit ${(p3.inverse.standardCaseSet.hitRate * 100).toFixed(0)}% in <=${p3.inverse.standardCaseSet.maxRoundsUsed} rounds, calibration, FNO+U-Net field surrogate, ${p3.acquisition.protocols.length} discrete OEM protocols) + P5 (straight-tube CFD receipt, mesh gate ${cfdA.mesh.receipt.negativeVolumeCount} negative volume, solver converged, coupling ${cfdA.coupling.peakTimeErrorS.toFixed(2)} s, reproducible peak within 1%).`);
+// --- P7: catalog provenance, 10 kVp ladder, scenario scoping, safety, metrics ------
+{
+  // Catalog: the operator table is checked against the EU SmPC main values and
+  // the conflicts are registered, never silently resolved.
+  const entries = catalogEntries();
+  assert.equal(entries.length, Object.keys(CONTRAST_AGENTS).length, "P7: the catalog summary must cover every agent");
+  assert.ok(entries.some((entry) => entry.agentId === "visipaque_270"), "P7: Iodixanol 270 must be added");
+  assert.ok(entries.some((entry) => entry.agentId === "visipaque_270" && entry.newlyAdded === true), "P7: the added concentrations must be exposed as added");
+  for (const entry of entries) {
+    assert.equal(entry.runnable, entry.density20 != null && entry.density37 != null, `P7: ${entry.agentId} selectable flag`);
+    for (const [cell, label] of Object.entries(entry.provenance)) assert.ok(Object.values(CELL_PROVENANCE).includes(label), `P7: ${entry.agentId}.${cell} provenance`);
+  }
+  assert.ok(catalogConflicts().length >= 4, "P7: the known operator-table conflicts must be registered");
+  assert.equal(CONTRAST_AGENTS.ultravist_300.osmolalityMosmKg, 590, "P7: the EU main value must not be overwritten");
+
+  // Ladder: the EID ladder is 10 kVp steps and every step is addressable.
+  assert.deepEqual([...ENERGY_LADDERS.eid], [70, 80, 90, 100, 110, 120, 130, 140], "P7: the EID ladder must be 10 kVp steps");
+  for (const energy of ENERGY_LADDERS.eid) assert.equal(resolveImagingConditionId("eid_wide_detector", energy), `eid_wide_detector_${energy}`);
+  assert.equal(rankImagingConditions({ peakRoiMgMl: 3.5, evaluationId: "ccta", weightKg: 70 }).length, Object.keys(IMAGING_CONDITIONS).length, "P7: every condition must be scored");
+
+  // Scenario scoping: liver content only under liver CTA, non-liver validation never under it.
+  assert.deepEqual(validationPanelsFor("ccta"), ["p5", "p6-bifurcation", "p6-stenosis"], "P7: CCTA scope");
+  assert.deepEqual(validationPanelsFor("abdominal_liver_cta"), ["p5", "p6-liver"], "P7: liver scope");
+  assert.equal(scenarioValidation("ctpa").liverDualInput, false, "P7: CTPA must not show the liver panel");
+
+  // Citations: the three liver anchors resolve to numbered markers.
+  assert.equal(referenceList().length, 3, "P7: three liver references");
+  assert.equal(citationMarker("keiding2012").index, 1);
+
+  // Safety + home metrics: ten metrics, the safety indicator advisory, never a diagnosis.
+  const p7Result = simulate({ ...base, scenario: "ccta", evaluationId: "ccta" });
+  assert.equal(p7Result.metrics.injectionSafety.advisory, true, "P7: safety stays advisory");
+  assert.equal(p7Result.metrics.injectionSafety.isDiagnosis, false, "P7: safety is not a diagnosis");
+  assert.equal(p7Result.metrics.injectionSafety.riskLevel, "low", "P7: the default protocol is low risk");
+  const safetyResult = simulate({ ...base, scenario: "ccta", evaluationId: "ccta", catheter: CATHETERS["22G"], rateMlS: 6 });
+  assert.equal(safetyResult.metrics.injectionSafety.riskLevel, "high", "P7: a 22G at 6 mL/s must be high risk");
+  assert.ok(safetyResult.metrics.injectionSafety.flags.some((flag) => flag.id === "rate_exceeds_gauge_rating"));
+  const metrics = homeMetrics({ result: p7Result, imageQuality: null });
+  assert.equal(metrics.length, 10, "P7: the home sidebar carries ten metrics");
+  assert.equal(metrics.map((metric) => metric.id).join(","), HOME_METRIC_IDS.join(","), "P7: the sidebar order matches the registry");
+  // The optimizer must never prefer a high-risk candidate when a safe one exists.
+  const p7Proposal = optimizeProtocol({ ...base, scenario: "ccta", evaluationId: "ccta" }, { targetHu: 350, minimumPlatformS: 4 });
+  assert.notEqual(p7Proposal.result.metrics.injectionSafety.riskLevel, "high", "P7: the inverse proposal must not be high risk");
+  // Frozen P1/P2 baselines survive the ladder and catalog expansion.
+  assert.equal(cfdA.regression.p1PcctCdte70PeakHu, 513.3026, "P7: P1 baseline must stay frozen");
+  assert.equal(cfdA.regression.p1Eid80PeakHu, 741.0932, "P7: P2 baseline must stay frozen");
+}
+
+console.log(`E2E smoke PASS: 0D (CCTA+CTPA) + P1 chain (local mixing + 4-condition HU) + cross-vendor demo + case library (${library.length} records) + P2 (STL cleaning ${p2a.regression.successes}/${p2a.regression.caseCount}, variable property, pulsatile, nozzle anchor) + P3 (surrogate peak err ${(p3.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}%, inference ${p3.surrogate.inferenceMs.toFixed(3)} ms, inverse hit ${(p3.inverse.standardCaseSet.hitRate * 100).toFixed(0)}% in <=${p3.inverse.standardCaseSet.maxRoundsUsed} rounds, calibration, FNO+U-Net field surrogate, ${p3.acquisition.protocols.length} discrete OEM protocols) + P5 (straight-tube CFD receipt, mesh gate ${cfdA.mesh.receipt.negativeVolumeCount} negative volume, solver converged, coupling ${cfdA.coupling.peakTimeErrorS.toFixed(2)} s, reproducible peak within 1%) + P7 (catalog provenance + 10 kVp ladder + scenario-scoped validation + advisory injection safety + 10 home metrics).`);

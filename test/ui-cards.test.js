@@ -9,7 +9,7 @@ import { DEFAULT_CARD_ID, UI_CARDS, UI_CARD_VERSION, getCard, nextCardId, panelO
 import { DICTIONARY, LOCALES } from "../shared/i18n.mjs";
 
 test("UI cards: exactly five breadcrumb cards with contiguous indices", () => {
-  assert.equal(UI_CARD_VERSION, "ui-cards-v1");
+  assert.equal(UI_CARD_VERSION, "ui-cards-v2");
   assert.equal(UI_CARDS.length, 5, "the restructure defines five cards");
   assert.deepEqual(UI_CARDS.map((card) => card.id), ["home", "imaging", "quality", "cfd", "protocol"]);
   assert.deepEqual(UI_CARDS.map((card) => card.index), [1, 2, 3, 4, 5], "card indices are contiguous from 1");
@@ -30,10 +30,12 @@ test("UI cards: every panel belongs to exactly one card", () => {
       owners.set(panel, card.id);
     }
   }
-  const expected = ["workbench", "methods", "iq", "p1", "p2", "p5", "p6", "p3", "export"];
+  const expected = ["workbench", "methods", "safety", "catalog", "iq", "p1", "p2", "p5", "p6", "p3", "export"];
   for (const panel of expected) assert.ok(owners.has(panel), `panel ${panel} is not placed in any card`);
   assert.equal(panelOwner("iq"), "imaging");
   assert.equal(panelOwner("p1"), "imaging");
+  assert.equal(panelOwner("safety"), "home");
+  assert.equal(panelOwner("catalog"), "home");
   assert.equal(panelOwner("p5"), "cfd");
   assert.equal(panelOwner("p6"), "cfd");
   assert.equal(panelOwner("p3"), "protocol");

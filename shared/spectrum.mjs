@@ -27,9 +27,9 @@ export const SPECTRUM_LADDER_VERSION = "spectrum-ladder-v1";
 /**
  * Discrete energy steps per detector class.
  *
- * EID-CT tube potential (kVp): the vendor-selectable set. 100/120/140 kVp are
- * universal across vendors; 70/80 kVp are the low-kVp settings used for
- * angiography in slim patients and for CTPA.
+ * EID-CT tube potential (kVp): the vendor-selectable set, in 10 kVp steps from 70
+ * to 140 kVp. 100/120/140 kVp are universal across vendors; 70/80/90 kVp are the
+ * low-kVp settings used for angiography in slim patients and for CTPA.
  *   - Heyer CM, et al. Radiology. 2007;245(2):576-583 (100- vs 120-kVp CTPA).
  *   - Boos J, et al. 2016 (70-kVp dual-source CTPA feasibility).
  *   - Ronkainen AP, et al. 2026 (70-100 kVp low-kVp CTPA selection).
@@ -40,7 +40,7 @@ export const SPECTRUM_LADDER_VERSION = "spectrum-ladder-v1";
  *   - Wolf EV, et al. 2023 (VMI at 40/55/70/90/120/190 keV).
  */
 export const ENERGY_LADDERS = Object.freeze({
-  eid: Object.freeze([70, 80, 100, 120, 140]),
+  eid: Object.freeze([70, 80, 90, 100, 110, 120, 130, 140]),
   pcct: Object.freeze([
     40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190
   ])

@@ -17,6 +17,7 @@
 
 import { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, concentrationToHu, getEvaluationCondition, getEvaluationKernel, getImagingCondition, patientAttenuationFactor } from "./imaging.mjs";
 import { bifurcationCalibrationStatus } from "./transfer-kernels.mjs";
+import { LIVER_DUAL_INPUT_PARAMETERS, buildLiverDualInputSummary } from "./liver-dual-input.mjs";
 
 export { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, patientAttenuationFactor };
 
@@ -398,7 +399,6 @@ export function simulate(input = createDefaultInput()) {
   }
 
   const primaryAif = points.map((point) => ({ tS: point.tS, mgIml: evaluation.target === "pulmonary_artery" ? point.pulmonaryArteryMgMl : point.aorticMgMl }));
-  if (targetKernel.status === "blocked_missing_dual_input_plan") throw new Error(targetKernel.missingPlan);
   const target = resolveTargetCurve({ aorticAif: primaryAif, evaluation, kernel: targetKernel, timestepS: dt });
   const attenuation = patientAttenuationFactor({ weightKg: p.patient.weightKg, detectorType: imaging.detectorType });
   const completedPoints = points.map((point, index) => {
@@ -412,12 +412,23 @@ export function simulate(input = createDefaultInput()) {
   const threshold = evaluation.targetHu;
   const timeAboveTargetS = completedPoints.filter((point) => point.hu >= threshold).length * dt;
   const cnrSatisfiesSoftConstraint = completedPoints[peakIndex].cnrProxy >= imaging.cnrReferenceMin;
+  // The liver is the only dual-input bed. When the dual input is present, report
+  // the arterial-chain / portal-chain / combined peaks and the explicit
+  // acceptance gates. The result stays labeled a literature estimate; passing
+  // the gates never upgrades the provenance.
+  const liverDualInput = target.dualInput
+    ? buildLiverDualInputSummary({
+        points: completedPoints, parameters: LIVER_DUAL_INPUT_PARAMETERS,
+        huPerMgIMl: imaging.huPerMgIMl, attenuation
+      })
+    : null;
   return {
     metadata: {
       researchOnly: true, model: "four_compartment_0d", scenario: p.scenario,
       coSource: p.patient.coSource, cbvBasis: p.patient.cbvBasis,
       imaging, evaluation, targetKernel, bifurcationCalibration: bifurcationCalibrationStatus(targetKernel),
       dualInput: target.dualInput,
+      liverDualInput,
       contrast: { id: contrast.agent.id, name: contrast.agent.name, region: contrast.agent.region, temperatureC: p.temperatureC },
       contrastIsVariableProperty: true
     },

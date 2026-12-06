@@ -22,13 +22,18 @@ for (const scenario of ["ccta", "ctpa"]) {
   assert.ok(proposal?.result?.points?.length > 0, `${scenario}: inverse preview`);
 }
 
-// --- P6 0D-only head-neck path plus guarded liver dual-input path --------------------
+// --- P6 0D-only head-neck path plus the split liver path -----------------------------
 {
   const headNeck = simulate({ ...base, scenario: "head_neck_cta", evaluationId: "head_neck_cta" });
   assert.equal(headNeck.metadata.model, "four_compartment_0d", "P6: head-neck stays in the 0D path");
   assert.equal(headNeck.metadata.bifurcationCalibration.status, "calibrated_openfoam", "P6: carotid calibration receipt promoted");
   assert.ok(headNeck.metrics.contrastPressure.totalPsi <= 300.0001, "P6: head-neck pressure hard gate");
-  assert.throws(() => simulate({ ...base, scenario: "abdominal_liver_cta", evaluationId: "abdominal_liver_cta" }), /does not state arterial\/portal weights/i, "P6: liver stays blocked without numeric dual input");
+  // Liver Part 1: the injection protocol is enabled and runs on the hard gate.
+  const liver = simulate({ ...base, scenario: "abdominal_liver_cta", evaluationId: "abdominal_liver_cta" });
+  assert.equal(liver.metadata.model, "four_compartment_0d", "P6: liver injection protocol stays in the 0D path");
+  assert.ok(liver.metrics.contrastPressure.totalPsi <= 300.0001, "P6: liver pressure hard gate");
+  assert.equal(liver.metadata.liverDualInput.provenanceClass, "literature_estimate", "P6: liver parenchyma stays a literature estimate");
+  assert.equal(liver.metadata.liverDualInput.gates.passed, true, "P6: liver dual-input acceptance gates");
   for (const calibration of Object.values(BIFURCATION_CALIBRATIONS)) {
     assert.equal(calibration.status, "calibrated_openfoam", `P6: ${calibration.id} receipt status`);
     assert.equal(calibration.caseCount, 3, `P6: ${calibration.id} receipt count`);

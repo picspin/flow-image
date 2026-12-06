@@ -15,6 +15,9 @@
  */
 
 import { BIFURCATION_CALIBRATION_VERSION, PROMOTED_BIFURCATION_CALIBRATIONS } from "./bifurcation-calibrations.mjs";
+import {
+  LIVER_DUAL_INPUT_PARAMETERS, LIVER_PROVENANCE_CLASS, liverDualInputBlock
+} from "./liver-dual-input.mjs";
 
 export const TRANSFER_KERNEL_VERSION = "p6-transfer-kernels-v2";
 export { BIFURCATION_CALIBRATION_VERSION };
@@ -70,10 +73,22 @@ export const TARGET_KERNELS = freeze({
     anchor: "User-supplied P6 validation anchor: common carotid/MCA 300–420 HU diagnosable; trigger 90–150 HU with 120 HU preferred."
   }),
   abdominal_liver_cta: freeze({
-    id: "abdominal_liver_cta", label: "Abdominal CTA liver arterial/portal", delayS: null, dispersionS: null, attenuation: null,
+    id: "abdominal_liver_cta", label: "Abdominal CTA liver arterial/portal",
+    // The hepatic-artery chain is the base kernel; the portal chain is composed
+    // onto it by the dual-input block below (delay + dispersion + attenuation).
+    delayS: LIVER_DUAL_INPUT_PARAMETERS.hepaticArterialDelayS,
+    dispersionS: LIVER_DUAL_INPUT_PARAMETERS.hepaticArterialDispersionS,
+    attenuation: LIVER_DUAL_INPUT_PARAMETERS.hepaticArterialAttenuation,
     bifurcationClass: "aortoiliac_abdominal", targetHu: 300, minHu: 250, maxHu: 400, preferredTriggerHu: 120,
-    status: "blocked_missing_dual_input_plan",
-    missingPlan: "The repository design HTML names liver arterial/portal dual-input weighting but does not state arterial/portal weights, delays, dispersion, or attenuation. P6 must not invent them."
+    dualInput: liverDualInputBlock(LIVER_DUAL_INPUT_PARAMETERS),
+    // The parenchyma HU prediction is a sourced literature estimate, not a
+    // locally validated result. The gates in ./liver-dual-input.mjs can only
+    // confirm internal consistency with the published curves.
+    status: "literature_estimate",
+    provenanceClass: LIVER_PROVENANCE_CLASS,
+    locallyValidated: false,
+    parameterSource: "shared/liver-dual-input.mjs",
+    note: "Minimal dual-input liver-bed form: hepatic-artery chain plus a merged splanchnic/portal equivalent kernel, weighted by blood-supply share. No 1D arterial tree and no new compartment."
   })
 });
 

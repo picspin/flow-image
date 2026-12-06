@@ -161,14 +161,45 @@ Nine real idealized structured 3D OpenFOAM T-bifurcation cases were run in `flow
 | Aortoiliac abdominal | symmetric, left-dominant, right-dominant | 0.5000 | 0.2667 s | 0.0020 s | 0.9999 |
 | Coronary CCTA | symmetric, side-branch 30, side-branch 50 | 0.5082 | 0.4647 s | 0.0155 s | 0.9996 |
 
-`shared/bifurcation-calibration-node.mjs` validates and aggregates the receipts; `scripts/promote-bifurcation-calibrations.mjs` produces the committed browser-safe registry. The carotid kernel now feeds the head-neck 0D target curve. CCTA remains identity in the P0 inverse path, preserving the frozen CCTA/CTPA baselines; its coronary receipt is P1 validation/display evidence only. Liver CTA remains blocked because the repository contains the dual-input concept but no numerical arterial/portal weights, timing, dispersion or attenuation plan.
+`shared/bifurcation-calibration-node.mjs` validates and aggregates the receipts; `scripts/promote-bifurcation-calibrations.mjs` produces the committed browser-safe registry. The carotid kernel now feeds the head-neck 0D target curve. CCTA remains identity in the P0 inverse path, preserving the frozen CCTA/CTPA baselines; its coronary receipt is P1 validation/display evidence only.
+
+## P6 liver CTA split: injection protocol enabled, parenchyma prediction gated
+
+Liver CTA is no longer a whole-scenario block. It is split into two precisely scoped parts.
+
+**Part 1 — injection protocol (enabled).** Rate, volume, saline flush, pressure drop, the 300 psi hard cutoff and extravasation risk run on the same L1 Hagen–Poiseuille plus local-loss path as aorta and head-neck, and do **not** depend on the liver dual input. `test/p6-liver-dual-input.test.js` pins this: a scenario with no dual-input block and the identical protocol produces byte-identical injection numbers, while only the ROI curve differs. The UI scenario option is enabled and the panel shows the injection protocol as available.
+
+**Part 2 — L4 liver-bed enhancement prediction (gated literature estimate).** `shared/liver-dual-input.mjs` holds the minimal dual-input form — two input chains plus a weighting, no 1D arterial tree and no new compartment:
+
+- HA chain `C_HA(t) = AIF_aorta ⊛ k_HA`, delay 3.0 s (range 2–4 s), smaller mean transit time (σ 0.9 s, retention 0.92).
+- PV chain `C_PV(t) = AIF_aorta ⊛ k_splanchnic ⊛ k_PV`, merged into one equivalent kernel `k_PV_eff`: additional splanchnic transit 10.0 s (range 8–15 s, d_PV = 13.0 s) with clearly wider dispersion (σ 3.5 s) and retention 0.736.
+- Parenchyma `C_liver(t) = w_HA·C_HA + w_PV·C_PV`, w_HA 0.22, w_PV 0.78 (ranges 0.20–0.25 / 0.75–0.80).
+- The hepatic-artery ROI reads `C_HA`; the portal-phase parenchyma ROI reads `C_liver`; the arterial-phase parenchyma reads `C_liver` restricted to the early window in which the weighted arterial chain still dominates (data-driven dominance split, so no fixed clinical clock is imposed).
+
+**Literature anchors** are recorded with provenance in `LIVER_LITERATURE_ANCHORS` and are all labeled `literature_estimate`, `locallyValidated: false`:
+
+| Anchor | Claim | Source |
+|---|---|---|
+| `ha_pv_split` | 25% hepatic artery / 75% portal vein | Keiding 2012, *JNM* 53(3):425–433, doi 10.2967/jnumed.111.100214 (PMID 22323781); fHA 0.25 |
+| `compartment_flow_ratio` | HA 7.5 mL/s, PV 23.8 mL/s (~24/76 implied) | Sahbaee et al. 2016, *J Med Imaging* 3(1):013501, doi 10.1117/1.JMI.3.1.013501 (PMID 26835498, PMC4720919), Table 1 |
+| `portal_delay` | portal inflow opacifies ~10 s after the arterial phase | Desser 2009, *Semin Ultrasound CT MR* 30(5):408–417 (PMID 19842565); ECR 2015 EPOS C-2519 |
+| `portal_dispersion` | PV curve delayed and dispersed vs HA; sinusoid dilution ~3:1 | Keiding 2012; Desser 2009 |
+| `parenchyma_magnitude` | simulated 46.62 ± 4.3 HU vs empiric 46.32 ± 11.9 HU; 89% (25/28) ≥ 40 HU | Schoeber et al. 2004, *Eur J Radiol* 51(1):19–26 (PMID 15186880) |
+| `bae_compartment_model` | dual-supply compartmental model | PMC4720919 = Sahbaee 2016 |
+| `unsourced_parameters` | no source states a numeric HA delay or PV MTT/σ | retrieval note |
+
+Retrieval correction recorded: PMC4720919 is Sahbaee et al. 2016, and it carries the compartment table and the flow ratio but **no** numeric delays, MTTs or PS and **no** dual-input convolution (it uses Fick's-law ODEs). It is cited for the compartment table only, not as the source of the delay parameters.
+
+**Acceptance gates** (`evaluateLiverDualInputGates`, pure function of the curves): weights sum to 1; delay ordering d_HA < d_PV; arterial-phase peak earlier than portal-phase peak; magnitude consistent with the published curves (portal-phase parenchyma peak above the arterial-phase peak and within the 0.35–0.85 band of the aortic input). The default liver protocol passes all four (arterial-phase peak 20.0 s / 6.25 mgI/mL; portal-phase peak 28.25 s / 9.52 mgI/mL; portal-phase fraction of aortic 0.593). Passing the gates **never** upgrades the label: the result stays `provenanceClass: "literature_estimate"`, `locallyValidated: false`, and the UI states precisely that the injection protocol is enabled and the parenchyma enhancement prediction is gated.
+
+- **Test:** `test/p6-liver-dual-input.test.js` (16 cases): the block is gone; the injection protocol runs on the hard gate and is dual-input-independent; the inverse search is pressure-feasible; the dual-input shape, ranges, delay ordering and dispersion ordering hold; every anchor is sourced and unvalidated; the gates pass and are a pure function of the curves; the arterial-phase parenchyma is a genuine mix of both chains; non-negativity/finiteness property; the CCTA/CTPA frozen baselines are unchanged (dual input is `null` for them); determinism.
 
 ## P6 stenosis and new-scenario boundary
 
 - ROI-average stenosis kernels cover 30–49%, 50–69% and 70–99%. Each has an explicit delay, extra dispersion and attenuation. The output reports distal target sufficiency, delayed peak, qualitative uniform/heterogeneous downstream filling and low/moderate/high pseudo-filling-defect risk.
 - This transport assessment **does not calculate CT-FFR** and must not be presented as a CT-FFR solver.
 - Head-neck CTA uses the calibrated carotid transfer kernel. Its supplied anchor is common-carotid/MCA 300–420 HU, trigger 90–150 HU, with 120 HU preferred. The inverse proposal remains pressure-gated.
-- Abdominal liver CTA is represented as a disabled/blocked scenario until the numeric dual-input plan is supplied. No parameters were invented.
+- Abdominal liver CTA is split: the injection protocol is enabled on the hard pressure gate, and the liver-bed enhancement prediction is a gated literature estimate (see the liver CTA split section above). No parameter claims local validation.
 
 ## P6 image-quality literature anchor and 4D-flow provenance
 

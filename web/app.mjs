@@ -7,6 +7,7 @@ import { assessImageQuality, rankImagingConditions } from "../shared/image-quali
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
 import { BIFURCATION_CALIBRATIONS, getStenosisKernel } from "../shared/transfer-kernels.mjs";
 import { assessStenosisRoi } from "../shared/stenosis-assessment.mjs";
+import { liverPortalVeinDelayS } from "../shared/liver-dual-input.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { buildP3Report } from "../shared/p3-pipeline.mjs";
@@ -416,6 +417,41 @@ function renderP6Panel(result) {
     figure(t("p6.filling"), t(`p6.uniformity.${stenosis.downstreamSpatialFilling.uniformity}`)),
     figure(t("p6.pseudoRisk"), t(`p6.risk.${stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk}`)),
     figure(t("p6.ctFfrBoundary"), "—")
+  ].join("");
+  renderLiverPanel(result);
+}
+
+// The liver panel states precisely what is enabled (the injection protocol, which
+// runs on the same L1 Hagen-Poiseuille path plus the hard pressure cutoff) and
+// what is gated (the liver-bed enhancement prediction, a literature estimate).
+// The gate row is the only place a reader can see whether the dual-input form
+// is internally consistent with the published curves.
+function renderLiverPanel(result) {
+  const dual = result.metadata.dualInput;
+  const summary = result.metadata.liverDualInput;
+  if (!dual || !summary) {
+    $("p6-liver").innerHTML = [
+      figure(t("p6.liverHeading"), t("p6.liverEnabled")),
+      figure(t("p6.liverGated"), t("p6.liverGated"))
+    ].join("");
+    return;
+  }
+  const p = summary.parameters;
+  const gates = summary.gates.gates;
+  const gate = (label, pass) => figure(label, pass ? t("p6.liverGatePass") : t("p6.liverGateFail"));
+  $("p6-liver").innerHTML = [
+    figure(t("p6.liverHeading"), t("p6.liverEnabled")),
+    figure(t("p6.liverGated"), t("p6.liverEstimateNote")),
+    figure(t("p6.liverArterialWeight"), formatted(p.arterialWeight, 2)),
+    figure(t("p6.liverPortalWeight"), formatted(p.portalWeight, 2)),
+    figure(t("p6.liverArterialDelay"), `${formatted(p.hepaticArterialDelayS, 1)} s`),
+    figure(t("p6.liverPortalDelay"), `${formatted(liverPortalVeinDelayS(p), 1)} s`),
+    figure(t("p6.liverArterialPhase"), `${formatted(summary.arterialPhasePeakTimeS, 1)} s`),
+    figure(t("p6.liverPortalPhase"), `${formatted(summary.portalPhasePeakTimeS, 1)} s`),
+    gate(t("p6.liverGateWeights"), gates.weightsSumToOne.pass),
+    gate(t("p6.liverGateOrder"), gates.delayOrdering.pass),
+    gate(t("p6.liverGatePhases"), gates.arterialBeforePortal.pass),
+    gate(t("p6.liverGateMagnitude"), gates.magnitude.pass)
   ].join("");
 }
 

@@ -181,13 +181,15 @@ function p3Sections(t, report) {
 function p6Section(t, result) {
   const kernel = result.metadata.targetKernel;
   const calibration = result.metadata.bifurcationCalibration;
+  const dual = result.metadata.dualInput;
+  const liver = result.metadata.liverDualInput;
   const stenosis = assessStenosisRoi({
     aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
     gradeId: "stenosis_50_69",
     targetHu: result.metadata.evaluation.targetHu,
     huPerMgIMl: result.metadata.imaging.huPerMgIMl
   });
-  return section("p6", t("p6.heading"), [
+  const rows = [
     row(t("p6.bifurcationStatus"), calibration.status),
     row(t("p6.caseCount"), calibration.caseCount, "", calibration.artifactRoot ?? ""),
     row(t("p6.kernelDelay"), round(kernel.delayS, 4), "s"),
@@ -196,9 +198,30 @@ function p6Section(t, result) {
     row(t("p6.stenosis"), stenosis.grade.label),
     row(t("p6.filling"), stenosis.downstreamSpatialFilling.uniformity),
     row(t("p6.pseudoRisk"), stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk),
-    row(t("p6.ctFfrBoundary"), stenosis.downstreamSpatialFilling.ctFfrInterpretation),
-    row(t("p6.liverBlocked"), kernel.id === "abdominal_liver_cta" ? kernel.missingPlan : "—")
-  ]);
+    row(t("p6.ctFfrBoundary"), stenosis.downstreamSpatialFilling.ctFfrInterpretation)
+  ];
+  // The liver block states precisely what is enabled and what is gated: the
+  // injection protocol is enabled (its own rows already travel in the protocol
+  // and results sections), and the liver-bed enhancement prediction is a gated
+  // literature estimate.
+  rows.push(row(t("p6.liverEnabled"), t("p6.liverEnabled")));
+  rows.push(row(t("p6.liverGated"), t("p6.liverEstimateNote")));
+  if (dual && liver) {
+    const p = liver.parameters;
+    const gates = liver.gates.gates;
+    rows.push(row(t("p6.liverProvenance"), liver.provenanceClass, "", `locallyValidated=${liver.locallyValidated}`));
+    rows.push(row(t("p6.liverArterialWeight"), round(p.arterialWeight, 3)));
+    rows.push(row(t("p6.liverPortalWeight"), round(p.portalWeight, 3)));
+    rows.push(row(t("p6.liverArterialDelay"), round(p.hepaticArterialDelayS, 3), "s"));
+    rows.push(row(t("p6.liverPortalDelay"), round(p.hepaticArterialDelayS + p.splanchnicTransitS, 3), "s"));
+    rows.push(row(t("p6.liverArterialPhase"), round(liver.arterialPhasePeakTimeS, 2), "s", `${round(liver.arterialPhasePeakHu, 1)} HU`));
+    rows.push(row(t("p6.liverPortalPhase"), round(liver.portalPhasePeakTimeS, 2), "s", `${round(liver.portalPhasePeakHu, 1)} HU`));
+    rows.push(row(t("p6.liverGateWeights"), gates.weightsSumToOne.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
+    rows.push(row(t("p6.liverGateOrder"), gates.delayOrdering.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
+    rows.push(row(t("p6.liverGatePhases"), gates.arterialBeforePortal.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
+    rows.push(row(t("p6.liverGateMagnitude"), gates.magnitude.pass ? t("p6.liverGatePass") : t("p6.liverGateFail")));
+  }
+  return section("p6", t("p6.heading"), rows);
 }
 
 function p5Section(t, p5) {

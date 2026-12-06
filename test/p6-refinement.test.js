@@ -40,12 +40,20 @@ test("P6 head-neck CTA uses the supplied HU and trigger anchors and stays in the
   assert.ok(proposal.result.metrics.peakHu >= evaluation.minHu, "inverse result must achieve the diagnosable lower HU anchor");
 });
 
-test("P6 abdominal liver CTA is blocked until the repository dual-input plan supplies numeric weights", () => {
+test("P6 abdominal liver CTA is split: injection protocol enabled, parenchyma prediction gated as a literature estimate", () => {
   const input = { ...createDefaultInput(), scenario: "abdominal_liver_cta", evaluationId: "abdominal_liver_cta" };
-  assert.equal(TARGET_KERNELS.abdominal_liver_cta.status, "blocked_missing_dual_input_plan");
-  assert.match(TARGET_KERNELS.abdominal_liver_cta.missingPlan, /does not state arterial\/portal weights/i);
-  assert.throws(() => simulate(input), /does not state arterial\/portal weights/i);
-  assert.throws(() => optimizeProtocol(input, { targetHu: getEvaluationCondition("abdominal_liver_cta").targetHu, minimumPlatformS: 4 }), /does not state arterial\/portal weights/i);
+  const kernel = TARGET_KERNELS.abdominal_liver_cta;
+  assert.equal(kernel.status, "literature_estimate");
+  assert.equal(kernel.provenanceClass, "literature_estimate");
+  assert.equal(kernel.locallyValidated, false);
+  assert.ok(kernel.dualInput, "the minimal dual-input form must be present");
+  const result = simulate(input);
+  assert.equal(result.metadata.model, "four_compartment_0d");
+  assert.ok(result.metrics.contrastPressure.totalPsi <= PRESSURE_LIMIT_PSI + 1e-5, "liver injection protocol stays on the hard pressure gate");
+  assert.equal(result.metadata.liverDualInput.gates.passed, true);
+  assert.equal(result.metadata.liverDualInput.locallyValidated, false);
+  const proposal = optimizeProtocol(input, { targetHu: getEvaluationCondition("abdominal_liver_cta").targetHu, minimumPlatformS: 4 });
+  assert.ok(proposal?.pressureOk, "liver inverse search must be reachable and pressure-feasible");
 });
 
 test("P6 stenosis grades monotonically attenuate and delay the downstream ROI", () => {

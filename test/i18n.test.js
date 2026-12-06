@@ -117,6 +117,31 @@ test("P5 CFD strings exist in both locales and keep the scope boundary", () => {
   }
 });
 
+test("P6 liver CTA split strings exist in both locales and keep the estimate boundary", () => {
+  for (const locale of LOCALES) {
+    // The scenario label is now enabled; the old blocked label must be gone.
+    assert.equal(typeof DICTIONARY[locale]["controls.scenarioLiver"], "string");
+    assert.ok(DICTIONARY[locale]["controls.scenarioLiver"].length > 0);
+    assert.equal(DICTIONARY[locale]["controls.scenarioLiverBlocked"], undefined, `${locale} still carries the blocked scenario label`);
+    assert.equal(DICTIONARY[locale]["p6.liverBlocked"], undefined, `${locale} still carries the blocked boundary copy`);
+    // The scope copy must state that the injection protocol is enabled and that
+    // the parenchyma prediction is a literature estimate.
+    assert.match(DICTIONARY[locale]["p6.liverScope"], /注射|injection/i);
+    assert.match(DICTIONARY[locale]["p6.liverScope"], /文献估计|literature estimate/i);
+    assert.match(DICTIONARY[locale]["p6.liverEstimateNote"], /文献估计|literature estimate/i);
+    for (const key of [
+      "p6.liverHeading", "p6.liverEnabled", "p6.liverGated", "p6.liverProvenance",
+      "p6.liverArterialWeight", "p6.liverPortalWeight", "p6.liverArterialDelay", "p6.liverPortalDelay",
+      "p6.liverArterialPeak", "p6.liverPortalPeak", "p6.liverArterialPhase", "p6.liverPortalPhase",
+      "p6.liverGates", "p6.liverGatePass", "p6.liverGateFail",
+      "p6.liverGateWeights", "p6.liverGateOrder", "p6.liverGatePhases", "p6.liverGateMagnitude"
+    ]) {
+      assert.equal(typeof DICTIONARY[locale][key], "string");
+      assert.ok(DICTIONARY[locale][key].length > 0, `${locale}.${key} is empty`);
+    }
+  }
+});
+
 test("clinical interface copy avoids comma and middle-dot separators", () => {
   for (const locale of LOCALES) {
     for (const [key, value] of Object.entries(DICTIONARY[locale])) {

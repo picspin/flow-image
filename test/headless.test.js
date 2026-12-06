@@ -120,6 +120,36 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     }
     assert.ok(ready, "app module did not initialize");
 
+    // The banner is presentation-only: it stays outside the calculation workbench,
+    // tolerates WebGL absence, and labels its local mesh art as decorative.
+    assert.equal(await cdp.evaluate("document.getElementById('flow-banner-canvas').getAttribute('aria-hidden')"), "true");
+    assert.ok(await cdp.evaluate("document.querySelector('.flow-banner') !== null"), "flow banner must render");
+    assert.equal(await cdp.evaluate("document.querySelector('#flow-banner-canvas').closest('#controls')"), null, "banner must not enter calculation controls");
+    assert.match(await cdp.evaluate("document.querySelector('.flow-banner-kicker').textContent"), /非牛顿流变拓扑场/);
+    const modeIds = await cdp.evaluate("[...document.querySelectorAll('[data-banner-mode]')].map((button) => button.dataset.bannerMode)");
+    assert.deepEqual(modeIds, ["wireframe", "hybrid", "liquid"], "the banner must expose its three mesh forms");
+    assert.equal(await cdp.evaluate("document.querySelector('[data-banner-mode=wireframe]').getAttribute('aria-pressed')"), "true", "wireframe starts as the primary banner form");
+    // The headless test starts Chrome with GPU disabled, so it can exercise the
+    // documented fallback. A WebGL-capable browser additionally exposes the mode
+    // control and must switch forms without touching the calculation workbench.
+    const modesAvailable = await cdp.evaluate("!document.getElementById('flow-banner-modes').hidden");
+    if (modesAvailable) {
+      assert.equal(await cdp.evaluate("globalThis.__flowlineBanner.snapshot().mode"), "wireframe", "the banner must start in wireframe");
+      await cdp.evaluate("document.querySelector('[data-banner-mode=liquid]').click()");
+      assert.equal(await cdp.evaluate("document.querySelector('[data-banner-mode=liquid]').getAttribute('aria-pressed')"), "true", "the liquid form can be selected");
+      assert.equal(await cdp.evaluate("globalThis.__flowlineBanner.snapshot().mode"), "liquid");
+      await cdp.evaluate("document.querySelector('[data-banner-mode=wireframe]').click()");
+      assert.equal(await cdp.evaluate("document.querySelector('[data-banner-mode=wireframe]').getAttribute('aria-pressed')"), "true", "the wireframe form can be restored");
+      // A fast pointer sweep plus a click must move the interaction centre and
+      // leave a decaying shear/pulse signature, proving the field is interactive.
+      const before = await cdp.evaluate("globalThis.__flowlineBanner.snapshot()");
+      await cdp.evaluate("(() => { const host = document.querySelector('.flow-banner'); const box = host.getBoundingClientRect(); for (let i = 0; i <= 18; i += 1) host.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width * (0.2 + i * 0.035), clientY: box.top + box.height * 0.5, bubbles: true })); host.dispatchEvent(new PointerEvent('pointerdown', { clientX: box.left + box.width * 0.7, clientY: box.top + box.height * 0.5, bubbles: true })); })()");
+      await new Promise((r) => setTimeout(r, 120));
+      const after = await cdp.evaluate("globalThis.__flowlineBanner.snapshot()");
+      assert.ok(Math.abs(after.pointerX - before.pointerX) > 0.01, "pointer movement must move the interaction centre");
+      assert.ok(after.shear > 0 || after.pulse > 0, "a fast sweep and click must leave a shear or pulse signature");
+    }
+
     // Default language is Chinese, with the research-only label present.
     assert.equal(await cdp.evaluate("globalThis.__flowline.getLocale()"), "zh");
     assert.equal(await cdp.evaluate("document.documentElement.lang"), "zh-CN");
@@ -196,9 +226,10 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.match(zhStage, /仅 0D/, `expected Chinese 0D stage, saw: ${zhStage}`);
     assert.match(await cdp.evaluate("document.getElementById('p1-heading').textContent"), /四种成像条件/);
 
-    // P5 panel renders: containerized CFD reference-case gates.
-    assert.match(await cdp.evaluate("document.getElementById('p5-heading').textContent"), /P5/);
-    assert.ok((await cdp.evaluate("document.querySelectorAll('#p5-cfd .p2-figure').length")) >= 5, "P5 CFD gate figures must render");
+    // Straight-tube reference panel renders its CFD gates without exposing an internal phase label.
+    assert.match(await cdp.evaluate("document.getElementById('p5-heading').textContent"), /直管 3D 流动/);
+    assert.doesNotMatch(await cdp.evaluate("document.getElementById('p5-heading').textContent"), /P5/);
+    assert.ok((await cdp.evaluate("document.querySelectorAll('#p5-cfd .p2-figure').length")) >= 5, "straight-tube CFD gate figures must render");
 
     // P7 item 3: the local-validation panels are scoped to the scenario. Under
     // the default CCTA scenario the liver panel is hidden and the coronary
@@ -305,6 +336,7 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.equal(await cdp.evaluate("document.querySelector('.crumb[data-card=\"imaging\"] .crumb-label').textContent"), "Image quality and imaging conditions", "breadcrumb labels must localize");
     assert.equal(await cdp.evaluate("document.getElementById('locale-en').getAttribute('aria-pressed')"), "true");
     assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "false");
+    assert.match(await cdp.evaluate("document.querySelector('.flow-banner-kicker').textContent"), /Non-Newtonian rheology field/);
     // Chart and metrics re-render in English without changing selection or numbers.
     assert.equal(await cdp.evaluate("document.getElementById('roi-label').textContent"), "CCTA");
     assert.equal(await cdp.evaluate("document.getElementById('agent').value"), zhAgent, "locale switch changed the selected agent");

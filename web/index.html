@@ -25,10 +25,19 @@
   <nav class="breadcrumbs" id="breadcrumbs" aria-label="cards" data-i18n-attr="aria-label:card.navAria"></nav>
 
   <main>
-    <section class="intro" aria-labelledby="title">
-      <div>
+    <section class="flow-banner" aria-labelledby="title">
+      <canvas id="flow-banner-canvas" aria-hidden="true"></canvas>
+      <div class="flow-banner-copy">
+        <p class="flow-banner-kicker" data-i18n="banner.kicker"></p>
         <h1 id="title"><span data-i18n="hero.titleLine1"></span><br><span data-i18n="hero.titleLine2"></span></h1>
         <p class="lede" data-i18n="hero.lede"></p>
+        <!-- Mesh display form. Wireframe leads by default; hidden when the mesh
+             falls back to CSS, so the control never offers a dead mode. -->
+        <div class="flow-banner-modes" id="flow-banner-modes" role="group" hidden data-i18n-attr="aria-label:banner.modeAria">
+          <button type="button" class="flow-mode" data-banner-mode="wireframe" aria-pressed="true" data-i18n="banner.modeWireframe"></button>
+          <button type="button" class="flow-mode" data-banner-mode="hybrid" aria-pressed="false" data-i18n="banner.modeHybrid"></button>
+          <button type="button" class="flow-mode" data-banner-mode="liquid" aria-pressed="false" data-i18n="banner.modeLiquid"></button>
+        </div>
       </div>
       <aside class="scope-note">
         <strong data-i18n="hero.scopeTitle"></strong>

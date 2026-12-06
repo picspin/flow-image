@@ -1,5 +1,26 @@
 # P0 verification framework
 
+## Rheology topology banner — direct reference port
+
+Following a second visual review, the banner now ports the shader and geometry mechanics directly from the supplied `docs/reference-rheology-hero.html`. The adaptation is deliberately limited to the strip container, Flow-Image's light Radix presentation, and a light liquid / dark-indigo topology palette; it does not carry over the reference page's dark full-screen presentation or Inter typography.
+
+**Red first.** `test/rheology-field.test.js` pins the three mode definitions and the reference mode targets, wireframe-default behavior, monotone/saturating shear response, deterministic spring convergence, viscosity damping, viscoelastic trail lag, pulse/shear-energy relaxation, and the reduced-motion/WebGL/visibility render policy. `test/banner-ui.test.js` pins the direct port's reference shader signatures, finite-difference normals, 256×256 surface and 128×128 wireframe geometry, all rheology terms, local vendor wiring, light palette, and Flow-Image font-token use.
+
+- **Direct topology port:** the banner draws the reference 256×256 deformed liquid surface below its 128×128 topology-wire overlay. **Topology wireframe** is the default, using the reference target values: 0.88 wire opacity over a 0.06 surface opacity. Hybrid and liquid modes retain the reference targets.
+- **Direct rheology port:** 3D simplex noise, 2D curl noise, `evaluateRheologyField`, finite-difference normals, low-speed viscous well and trail wake, high-speed capillary ripples and ridged shear thickening, and radial pulse propagation are ported from the reference shader. The existing platform-neutral module supplies the equivalent reference spring-damper pointer, viscoelastic trail, shear relaxation, and pulse integration.
+- **Bounded presentation and fallback:** the field is confined to the banner, uses a capped DPR, pauses off-screen, renders one static frame under reduced motion, and leaves the semantic CSS banner intact when WebGL or the local dynamic import is unavailable. It uses the vendored Three.js v0.160.0 module only; there is no runtime CDN fetch and no calculation-state access.
+- **Screenshots:** the existing live-WebGL wireframe captures are `docs/banner-web-zh.png` and `docs/banner-web-en.png`; recapture remains pending because this session's browser bridge could not attach to the already-running profile.
+
+## Flow banner, current-scenario copy, and flat card navigation
+
+This focused UI pass adds a lightweight interactive Flow-Image masthead without changing the calculation engine, then brings the copy and navigation treatment into line with the current scenarios. It started red-first with `test/banner-ui.test.js`: the absent local Three.js module, banner mount point, current-scenario scope copy, phase-label-free 3D copy, and sharp-cornered card navigation each produced a failing assertion before implementation.
+
+- **Mesh rheology artwork:** `web/flow-banner.mjs` renders a low-density 54×26 shader mesh only when WebGL and normal motion are available. Pointer velocity deposits a decaying curl impulse into the mesh so movement visibly perturbs the flow field. `IntersectionObserver` pauses off-screen rendering, device pixel ratio is capped at 1.5, and it is visually and computationally isolated from the calculation workbench. `prefers-reduced-motion`, unavailable WebGL, dynamic-import failure, and any runtime error leave the semantic header and CSS gradient fallback intact.
+- **Offline dependency:** Three.js **v0.160.0** is vendored at `web/vendor/three.module.min.js` from the pinned jsDelivr ES-module build. SHA-256: `3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6`. The browser imports only this local file; no runtime CDN request or new package dependency is introduced.
+- **Copy:** the hero now covers CTA and contrast-enhanced CT injection protocols across coronary/pulmonary CTA, head-neck CTA, abdominal liver CTA, and the principal cardiopulmonary pathways. Local 3D copy describes the straight-tube reference, bifurcation, stenosis, and liver dual-input panels rather than exposing internal `P5`/`P6` labels. All new text is in `shared/i18n.mjs`, Chinese remains the default, and both locales retain the exact same dictionary key set.
+- **Flat navigation:** breadcrumb cards and number markers have square corners, contiguous 0.5px dividers, and no shadow treatment while retaining the existing Radix slate/blue palette, focus treatment, sticky behavior, and mobile horizontal scrolling.
+- **Evidence:** screenshots captured against a live WebGL-enabled local page are `docs/banner-web-zh.png` and `docs/banner-web-en.png`. The updated headless browser check verifies the semantic decorative canvas and bilingual banner text. `npm run test:ui`, `npm run test:i18n`, `npm run test:headless`, and `npm run smoke` passed. The smoke gate confirms the frozen P1/P2 baselines remain **513.3026 HU** and **741.0932 HU**.
+
 ## UI round: Flow-Image rename, copy change, and five-card restructure
 
 Three user decisions were applied in one UI round, with a red-first suite (`test/ui-cards.test.js`, initially failing on the absent `shared/ui-cards.mjs`) and an updated headless gate.

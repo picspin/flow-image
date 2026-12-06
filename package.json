@@ -9,7 +9,7 @@
     "test:property": "node --test test/property.test.js",
     "test:differential": "node --test test/differential.test.js",
     "test:i18n": "node --test test/i18n.test.js",
-    "test:ui": "node --test test/ui-cards.test.js",
+    "test:ui": "node --test test/ui-cards.test.js test/banner-ui.test.js test/rheology-field.test.js",
     "test:headless": "node --test test/headless.test.js",
     "test:p1": "node --test test/p1-imaging.test.js test/p1-property.test.js test/p1-differential.test.js",
     "test:p2": "node --test test/p2-mesh-quality.test.js test/p2-stl-cleaning.test.js test/p2-variable-property.test.js test/p2-pulsatile.test.js test/p2-nozzle.test.js test/p2-bodydonor.test.js test/p2-differential.test.js test/p2-pipeline.test.js test/four-d-flow-anchors.test.js",

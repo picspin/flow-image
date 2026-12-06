@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>非牛顿流体流变场 — Non-Newtonian Rheological Field Hero</title>
+  <style>
+    /* ==========================================================================
+       1. 基础重置与 Hero Section 全屏布局规范
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg-deep: #0a0a0f;
+      --accent-crest: #4f46e5;
+      --text-primary: #f8fafc;
+      --text-secondary: rgba(226, 232, 240, 0.72);
+      --text-muted: rgba(148, 163, 184, 0.65);
+      --glass-bg: rgba(10, 11, 18, 0.58);
+      --glass-border: rgba(255, 255, 255, 0.12);
+      --glass-hover: rgba(255, 255, 255, 0.22);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    /* 首屏 Hero 容器：严格 100vw x 100vh，overflow 隐藏 */
+    .hero-section {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Three.js 全屏背景 Canvas 层 */
+    #rheology-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* 轻微暗角遮罩，提升前景排版可读性，同时完全穿透鼠标事件 */
+    .hero-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(
+        circle at 50% 50%,
+        rgba(10, 10, 15, 0.05) 0%,
+        rgba(10, 10, 15, 0.42) 72%,
+        rgba(5, 5, 10, 0.78) 100%
+      );
+    }
+
+    /* 前景内容层：默认 pointer-events: none，使鼠标事件穿透到下层 Canvas */
+    .hero-foreground {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      padding: clamp(20px, 3.2vw, 44px) clamp(20px, 4.5vw, 64px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    /* 仅在可交互元素上恢复 pointer-events */
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* ==========================================================================
+       2. 顶部极简导航与状态指示
+       ========================================================================== */
+    .hero-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #818cf8;
+      box-shadow: 0 0 14px rgba(129, 140, 248, 0.9);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .status-indicator {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-indicator.thickening {
+      background: #f472b6;
+      transform: scale(1.35);
+      box-shadow: 0 0 12px rgba(244, 114, 182, 0.95);
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 15px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: var(--glass-hover);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn[aria-expanded="true"] {
+      background: rgba(79, 70, 229, 0.28);
+      border-color: rgba(129, 140, 248, 0.65);
+    }
+
+    /* ==========================================================================
+       3. 主视觉排版区（极简克制）
+       ========================================================================== */
+    .hero-main {
+      max-width: 720px;
+      margin: auto 0;
+      padding: 16px 0;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #a5b4fc;
+    }
+
+    .hero-eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(165, 180, 252, 0.95), transparent);
+    }
+
+    .hero-title {
+      font-size: clamp(2.4rem, 6.2vw, 5.1rem);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      margin-bottom: 22px;
+      background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 52%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 12px 48px rgba(0, 0, 0, 0.35);
+    }
+
+    .hero-subtitle {
+      max-width: 540px;
+      font-size: clamp(0.95rem, 1.35vw, 1.12rem);
+      line-height: 1.75;
+      color: var(--text-secondary);
+      margin-bottom: 34px;
+      font-weight: 400;
+    }
+
+    .hero-cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 13px 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(165, 180, 252, 0.45);
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.92), rgba(99, 102, 241, 0.85));
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(79, 70, 229, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, filter 0.22s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 38px rgba(79, 70, 229, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 24px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: var(--glass-hover);
+      transform: translateY(-2px);
+    }
+
+    /* ==========================================================================
+       4. 底部遥测数据与形态快速切换栏
+       ========================================================================== */
+    .hero-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .telemetry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .telemetry-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .telemetry-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      opacity: 0.7;
+    }
+
+    .telemetry-value {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .mode-switcher {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      gap: 4px;
+    }
+
+    .mode-btn {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .mode-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .mode-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+
+    /* ==========================================================================
+       5. 可折叠 Uniforms 实时调参面板
+       ========================================================================== */
+    .controls-drawer {
+      position: fixed;
+      top: clamp(72px, 8vh, 92px);
+      right: clamp(20px, 4.5vw, 64px);
+      z-index: 20;
+      width: min(310px, calc(100vw - 40px));
+      padding: 20px;
+      border-radius: 18px;
+      background: rgba(11, 12, 20, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .controls-drawer.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .drawer-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .reset-link {
+      background: none;
+      border: none;
+      color: #a5b4fc;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .reset-link:hover {
+      background: rgba(165, 180, 252, 0.14);
+    }
+
+    .control-group {
+      margin-bottom: 15px;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .control-row code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #c7d2fe;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #6366f1;
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.7);
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .color-field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .color-field input[type="color"] {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .preset-btn {
+      padding: 7px 6px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .preset-btn:hover,
+    .preset-btn.active {
+      background: rgba(99, 102, 241, 0.24);
+      border-color: rgba(129, 140, 248, 0.6);
+      color: #ffffff;
+    }
+
+    @media (max-width: 640px) {
+      .status-pill {
+        display: none;
+      }
+      .telemetry {
+        gap: 14px;
+      }
+      .hero-cta-group {
+        width: 100%;
+      }
+      .btn-primary, .btn-secondary {
+        flex: 1;
+        min-width: 140px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="hero-section" aria-label="非牛顿流体流变场首屏展示">
+    <!-- Three.js 全屏背景渲染层 -->
+    <canvas id="rheology-canvas"></canvas>
+    <div class="hero-vignette" aria-hidden="true"></div>
+
+    <!-- 前景极简排版层（pointer-events: none 穿透至底层 Canvas） -->
+    <div class="hero-foreground">
+      <header class="hero-header">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>RHEO // FIELD 01</span>
+        </div>
+
+        <div class="header-actions">
+          <div class="status-pill" aria-live="polite">
+            <span class="status-indicator" id="state-dot"></span>
+            <span id="state-label">低速粘稠流动态</span>
+          </div>
+          <button
+            type="button"
+            class="icon-btn interactive"
+            id="toggle-controls-btn"
+            aria-expanded="false"
+            aria-controls="controls-drawer"
+          >
+            <span>Uniforms 调参</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="hero-main">
+        <div class="hero-eyebrow">Non-Newtonian Rheological Shader · GLSL</div>
+        <h1 class="hero-title">非牛顿流体<br />流变拓扑场</h1>
+        <p class="hero-subtitle">
+          以 3D 旋度噪声与剪切增稠动力学驱动的高细分液态网格。缓慢移动感受高粘滞柔和拖拽，快速划过即刻激发高频表面张力涟漪与局部空间扭曲。
+        </p>
+        <div class="hero-cta-group">
+          <button type="button" class="btn-primary interactive" id="pulse-cta-btn">
+            <span>释放流变脉冲</span>
+          </button>
+          <button type="button" class="btn-secondary interactive" id="cycle-mode-btn">
+            <span>切换形态：<strong id="cycle-mode-text">融合拓扑</strong></span>
+          </button>
+        </div>
+      </main>
+
+      <footer class="hero-footer">
+        <div class="telemetry">
+          <div class="telemetry-item">
+            <span class="telemetry-label">Shear Velocity</span>
+            <span class="telemetry-value" id="tel-velocity">0.000 rad/s</span>
+          </div>
+          <div class="telemetry-item">
+            <span class="telemetry-label">Viscosity / Stiffness</span>
+            <span class="telemetry-value" id="tel-params">0.68 / 1.45</span>
+          </div>
+          <div class="telemetry-item">
+            <span class="telemetry-label">Subdivision</span>
+            <span class="telemetry-value">256 × 256</span>
+          </div>
+        </div>
+
+        <div class="mode-switcher interactive" role="tablist" aria-label="视觉形态切换">
+          <button type="button" class="mode-btn active" data-mode="hybrid" role="tab" aria-selected="true">融合</button>
+          <button type="button" class="mode-btn" data-mode="liquid" role="tab" aria-selected="false">液态曲面</button>
+          <button type="button" class="mode-btn" data-mode="wireframe" role="tab" aria-selected="false">拓扑线框</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- 可折叠 Uniforms 实时调参抽屉 -->
+    <aside class="controls-drawer" id="controls-drawer" aria-label="着色器 Uniforms 控制面板">
+      <div class="drawer-header">
+        <span class="drawer-title">Shader Uniforms</span>
+        <button type="button" class="reset-link" id="reset-params-btn">重置默认</button>
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="input-viscosity">粘稠度 / 阻尼 <code>uViscosity</code></label>
+          <span id="val-viscosity">0.68</span>
+        </div>
+        <input id="input-viscosity" type="range" min="0.15" max="1.50" step="0.01" value="0.68" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="input-stiffness">剪切刚度 <code>uStiffness</code></label>
+          <span id="val-stiffness">1.45</span>
+        </div>
+        <input id="input-stiffness" type="range" min="0.40" max="2.80" step="0.05" value="1.45" />
+      </div>
+
+      <div class="color-grid">
+        <label class="color-field">
+          <span>深处暗色<br /><code>uColorDeep</code></span>
+          <input id="input-color-deep" type="color" value="#0a0a0f" />
+        </label>
+        <label class="color-field">
+          <span>波峰高光<br /><code>uColorCrest</code></span>
+          <input id="input-color-crest" type="color" value="#4f46e5" />
+        </label>
+      </div>
+
+      <div class="preset-row">
+        <button type="button" class="preset-btn active" data-preset="indigo">极夜靛蓝</button>
+        <button type="button" class="preset-btn" data-preset="mercury">液态水银</button>
+        <button type="button" class="preset-btn" data-preset="amethyst">暗质紫晶</button>
+      </div>
+    </aside>
+  </section>
+
+  <!-- 通过 CDN 引入 Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      if (typeof THREE === "undefined") {
+        console.error("Three.js 未能成功加载，请检查网络连接。");
+        return;
+      }
+
+      /* ========================================================================
+         1. GLSL 自定义着色器代码（含完整中文数学注释）
+         ======================================================================== */
+
+      const vertexShader = /* glsl */ `
+        uniform float uTime;
+        uniform float uViscosity;      // 粘稠度/阻尼系数
+        uniform float uStiffness;      // 剪切刚度（控制剪切增稠强度与波纹频率）
+        uniform vec2  uMouse;          // 归一化鼠标坐标 [-1, 1]（已做弹簧阻尼平滑）
+        uniform vec2  uMouseTrail;     // 滞后拖尾坐标，用于模拟非牛顿流体的粘弹性记忆尾迹
+        uniform vec2  uMouseDelta;     // 鼠标瞬时方向速度向量
+        uniform float uMouseVelocity;  // 鼠标移动速率标量（剪切速率 Shear Rate）
+        uniform float uPulse;          // 点击 CTA 或画布触发的径向冲击波相位 [0, 1]
+        uniform vec2  uPlaneSize;      // 平面几何体世界尺寸，用于将归一化坐标映射到平面空间
+
+        varying vec3  vNormal;
+        varying vec3  vWorldPos;
+        varying float vElevation;
+        varying float vShear;
+        varying vec2  vUv;
+
+        /* ----------------------------------------------------------------------
+           3D Simplex Noise（Ashima / Gustavson 算法）
+           相比传统 Perlin Noise，在 3D 空间具有更低的各向异性伪影与更高运算效率
+           ---------------------------------------------------------------------- */
+        vec4 permute(vec4 x) {
+          return mod(((x * 34.0) + 1.0) * x, 289.0);
+        }
+        vec4 taylorInvSqrt(vec4 r) {
+          return 1.79284291400159 - 0.85373472095314 * r;
+        }
+
+        float snoise(vec3 v) {
+          const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+          const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+
+          // 第一角点（单纯形网格坐标）
+          vec3 i  = floor(v + dot(v, C.yyy));
+          vec3 x0 = v - i + dot(i, C.xxx);
+
+          // 确定其余三个单纯形顶点排序
+          vec3 g = step(x0.yzx, x0.xyz);
+          vec3 l = 1.0 - g;
+          vec3 i1 = min(g.xyz, l.zxy);
+          vec3 i2 = max(g.xyz, l.zxy);
+
+          vec3 x1 = x0 - i1 + C.xxx;
+          vec3 x2 = x0 - i2 + C.yyy;
+          vec3 x3 = x0 - D.yyy;
+
+          // 哈希置换
+          i = mod(i, 289.0);
+          vec4 p = permute(permute(permute(
+                     i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                   + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                   + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+
+          // 梯度映射（49 节点八面体投影）
+          float n_ = 1.0 / 7.0;
+          vec3 ns = n_ * D.wyz - D.xzx;
+
+          vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+          vec4 x_ = floor(j * ns.z);
+          vec4 y_ = floor(j - 7.0 * x_);
+
+          vec4 x = x_ * ns.x + ns.yyyy;
+          vec4 y = y_ * ns.x + ns.yyyy;
+          vec4 h = 1.0 - abs(x) - abs(y);
+
+          vec4 b0 = vec4(x.xy, y.xy);
+          vec4 b1 = vec4(x.zw, y.zw);
+
+          vec4 s0 = floor(b0) * 2.0 + 1.0;
+          vec4 s1 = floor(b1) * 2.0 + 1.0;
+          vec4 sh = -step(h, vec4(0.0));
+
+          vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+          vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+
+          vec3 p0 = vec3(a0.xy, h.x);
+          vec3 p1 = vec3(a0.zw, h.y);
+          vec3 p2 = vec3(a1.xy, h.z);
+          vec3 p3 = vec3(a1.zw, h.w);
+
+          // 梯度向量归一化
+          vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+          p0 *= norm.x;
+          p1 *= norm.y;
+          p2 *= norm.z;
+          p3 *= norm.w;
+
+          // 四次径向衰减核叠加
+          vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+          m = m * m;
+          return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+        }
+
+        /* ----------------------------------------------------------------------
+           2D 旋度噪声（Curl Noise）：对标量势场 ψ 求二维旋度 (∂ψ/∂y, -∂ψ/∂x)
+           散度恒为零（∇·v = 0），天然适合模拟不可压缩粘稠流体的涡旋基底
+           ---------------------------------------------------------------------- */
+        vec2 curlNoise2D(vec2 p, float t) {
+          float eps = 0.08;
+          float n1 = snoise(vec3(p.x, p.y + eps, t));
+          float n2 = snoise(vec3(p.x, p.y - eps, t));
+          float n3 = snoise(vec3(p.x + eps, p.y, t));
+          float n4 = snoise(vec3(p.x - eps, p.y, t));
+          float a = (n1 - n2) / (2.0 * eps);
+          float b = (n3 - n4) / (2.0 * eps);
+          return vec2(a, -b);
+        }
+
+        /* ----------------------------------------------------------------------
+           非牛顿流体流变场核心高度函数
+           结合：粘稠基底 + 低速广域拖拽 + 高速剪切增稠涟漪 + Domain Warping
+           ---------------------------------------------------------------------- */
+        vec2 evaluateRheologyField(vec2 xy) {
+          // 将归一化鼠标坐标 [-1, 1] 映射到平面几何体世界坐标
+          vec2 mouseWorld = uMouse * (uPlaneSize * 0.46);
+          vec2 trailWorld = uMouseTrail * (uPlaneSize * 0.46);
+
+          vec2 toMouse = xy - mouseWorld;
+          float dist = length(toMouse);
+          float trailDist = length(xy - trailWorld);
+
+          // 1. 剪切速率激活函数（非牛顿幂律流体近似：η_eff ~ γ^(n-1), n > 1）
+          //    低速时 shearFactor ≈ 0（高粘滞柔和跟随），高速时迅速趋近 1（剪切增稠硬化）
+          float shearRate = uMouseVelocity * uStiffness;
+          float shearFactor = smoothstep(0.06, 1.35, shearRate);
+
+          // 2. 局部空间扭曲（Domain Warping）：在鼠标附近叠加旋度扭曲与运动方向拖曳
+          float warpEnvelope = exp(-dist * dist * 0.24);
+          vec2 curl = curlNoise2D(xy * 0.32, uTime * 0.22);
+          vec2 warpedXY = xy
+            + curl * (0.28 + shearFactor * 0.55 * warpEnvelope)
+            - uMouseDelta * (1.35 * warpEnvelope * uStiffness);
+
+          // 3. 粘稠基底波动：双层 3D Simplex Noise（时间流速受 uViscosity 阻尼调制）
+          float flowSpeed = mix(0.28, 0.11, clamp(uViscosity * 0.65, 0.0, 1.0));
+          float baseWave1 = snoise(vec3(warpedXY * 0.28, uTime * flowSpeed));
+          float baseWave2 = snoise(vec3(warpedXY * 0.62 + curl * 0.35, uTime * flowSpeed * 1.45 + 7.3));
+          float viscousBase = (baseWave1 * 0.52 + baseWave2 * 0.22);
+
+          // 4. 低速粘稠态（Viscous Regime）：广域高斯柔和凹陷 + 粘弹性尾迹隆起
+          float broadSigma = mix(2.2, 3.3, clamp(uViscosity, 0.2, 1.4));
+          float viscousWell = exp(-(dist * dist) / (2.0 * broadSigma * broadSigma));
+          float trailWake = exp(-(trailDist * trailDist) / (2.0 * (broadSigma * 0.85) * (broadSigma * 0.85)));
+          float lowSpeedDeform = (-0.58 * viscousWell + 0.34 * trailWake) * (1.0 - shearFactor * 0.45) * (0.65 + uViscosity * 0.45);
+
+          // 5. 高速剪切增稠态（Shear Thickening Regime）：
+          //    在光标轨迹周围激发高频、紧致的表面张力涟漪与锐利脊线（Ridged Noise）
+          float tightDecay = exp(-dist * mix(0.55, 0.95, clamp(uStiffness * 0.4, 0.0, 1.0)));
+          float rippleFreq = mix(5.2, 10.5, clamp(uStiffness * 0.45, 0.0, 1.0));
+          float capillaryRipple = sin(dist * rippleFreq - uTime * 10.5) * tightDecay;
+
+          // 脊状噪声模拟液体瞬间“半固态化”时产生的紧绷折痕
+          float ridge = 1.0 - abs(snoise(vec3(warpedXY * 1.35, uTime * 0.85)));
+          ridge = pow(clamp(ridge, 0.0, 1.0), 2.4) * tightDecay;
+
+          float highSpeedDeform = shearFactor * (capillaryRipple * 0.48 + ridge * 0.72) * (0.7 + uStiffness * 0.35);
+
+          // 6. CTA 径向脉冲波（展示流体的粘弹传播）
+          float pulseWave = 0.0;
+          if (uPulse > 0.001) {
+            float pulseRadius = (1.0 - uPulse) * 9.5;
+            float ringDist = dist - pulseRadius;
+            float ringEnv = exp(-(ringDist * ringDist) * 1.6) * uPulse;
+            pulseWave = sin(ringDist * 6.5) * ringEnv * 0.65 * (0.7 + uStiffness * 0.25);
+          }
+
+          float totalHeight = viscousBase + lowSpeedDeform + highSpeedDeform + pulseWave;
+          float localShearIntensity = clamp(shearFactor * tightDecay * 1.55 + abs(pulseWave) * 1.2, 0.0, 1.0);
+
+          return vec2(totalHeight, localShearIntensity);
+        }
+
+        void main() {
+          vUv = uv;
+
+          // 计算当前顶点位移高度与局部剪切强度
+          vec2 fieldCenter = evaluateRheologyField(position.xy);
+          float h = fieldCenter.x;
+          float localShear = fieldCenter.y;
+
+          /* --------------------------------------------------------------------
+             有限差分法线重算（Finite Difference Normal Reconstruction）
+             通过在局部切平面沿 X、Y 方向微扰采样，构造真实变形曲面的切向量并叉乘，
+             确保 Fragment Shader 的光照与菲涅尔反射精确匹配动态曲面起伏
+             -------------------------------------------------------------------- */
+          float eps = 0.045;
+          float hx = evaluateRheologyField(position.xy + vec2(eps, 0.0)).x;
+          float hy = evaluateRheologyField(position.xy + vec2(0.0, eps)).x;
+
+          vec3 tangentX = vec3(eps, 0.0, hx - h);
+          vec3 tangentY = vec3(0.0, eps, hy - h);
+          vec3 displacedNormal = normalize(cross(tangentX, tangentY));
+
+          vec3 displacedPosition = position + vec3(0.0, 0.0, h);
+          vec4 worldPosition = modelMatrix * vec4(displacedPosition, 1.0);
+
+          vWorldPos = worldPosition.xyz;
+          vNormal = normalize(mat3(modelMatrix) * displacedNormal);
+          vElevation = h;
+          vShear = localShear;
+
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `;
+
+      const surfaceFragmentShader = /* glsl */ `
+        uniform vec3  uColorDeep;       // 深处暗色调（默认 #0a0a0f）
+        uniform vec3  uColorCrest;      // 波峰高光色（默认 #4f46e5）
+        uniform float uSurfaceOpacity;  // 液态曲面不透明度（形态切换平滑过渡）
+        uniform float uTime;
+
+        varying vec3  vNormal;
+        varying vec3  vWorldPos;
+        varying float vElevation;
+        varying float vShear;
+        varying vec2  vUv;
+
+        void main() {
+          vec3 N = normalize(vNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+
+          // 三点电影级布光：主光 + 侧冷轮廓光 + 底部微弱环境回光
+          vec3 keyLightDir = normalize(vec3(0.45, 0.72, 0.85));
+          vec3 rimLightDir = normalize(vec3(-0.75, -0.35, 0.55));
+
+          float diffKey = max(dot(N, keyLightDir), 0.0);
+          float diffRim = max(dot(N, rimLightDir), 0.0);
+
+          // Blinn-Phong 镜面高光：剪切增稠区域表面更紧绷，高光指数更高（更锐利的液态金属光泽）
+          vec3 halfVec = normalize(keyLightDir + V);
+          float shininess = mix(26.0, 96.0, vShear);
+          float spec = pow(max(dot(N, halfVec), 0.0), shininess);
+
+          // 菲涅尔反射（Schlick 近似）：掠射角边缘呈现微妙的冷银/靛蓝液态包边
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+
+          // 基于高度与法线朝向计算基底色彩渐变
+          float heightMix = smoothstep(-0.75, 0.95, vElevation);
+          vec3 midTone = mix(uColorDeep, uColorCrest, heightMix * 0.72 + diffKey * 0.28);
+
+          // 金属银高光色，与用户配置的 uColorCrest 融合，避免过曝偏色
+          vec3 metallicSilver = mix(uColorCrest, vec3(0.86, 0.91, 1.0), 0.68);
+
+          vec3 color = mix(uColorDeep, midTone, 0.88);
+          color += uColorCrest * diffRim * 0.24;
+          color += metallicSilver * fresnel * (0.52 + vShear * 0.45);
+          color += metallicSilver * spec * (0.42 + vShear * 0.75);
+
+          // 剪切增稠区附加微弱张力辉光
+          color += mix(uColorCrest, vec3(0.75, 0.85, 1.0), 0.45) * vShear * 0.28;
+
+          // 边缘柔化，使流体自然融入 Hero 深色背景
+          float edgeFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x)
+                         * smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
+          color = mix(uColorDeep, color, 0.35 + edgeFade * 0.65);
+
+          gl_FragColor = vec4(color, uSurfaceOpacity);
+        }
+      `;
+
+      const wireframeFragmentShader = /* glsl */ `
+        uniform vec3  uColorDeep;
+        uniform vec3  uColorCrest;
+        uniform float uWireOpacity;
+
+        varying vec3  vNormal;
+        varying vec3  vWorldPos;
+        varying float vElevation;
+        varying float vShear;
+        varying vec2  vUv;
+
+        void main() {
+          if (uWireOpacity <= 0.005) discard;
+
+          vec3 N = normalize(vNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+
+          float heightGlow = smoothstep(-0.6, 0.85, vElevation);
+          vec3 silverTint = mix(uColorCrest, vec3(0.88, 0.93, 1.0), 0.55);
+          vec3 wireColor = mix(uColorCrest * 0.75, silverTint, heightGlow * 0.6 + vShear * 0.6 + fresnel * 0.4);
+
+          // 边缘渐隐，保持拓扑网格的高级悬浮感
+          float edgeFade = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x)
+                         * smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+
+          float alpha = uWireOpacity * (0.28 + heightGlow * 0.45 + vShear * 0.55) * edgeFade;
+          gl_FragColor = vec4(wireColor, clamp(alpha, 0.0, 0.95));
+        }
+      `;
+
+      /* ========================================================================
+         2. Three.js 场景、相机、渲染器与双层拓扑几何体初始化
+         ======================================================================== */
+      const canvas = document.getElementById("rheology-canvas");
+      const renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance"
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      const initialDeepHex = "#0a0a0f";
+      const initialCrestHex = "#4f46e5";
+      scene.background = new THREE.Color(initialDeepHex);
+
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100
+      );
+      camera.position.set(0, -1.55, 6.2);
+      camera.lookAt(0, 0.1, 0);
+
+      // 暴露给外部微调的核心 Uniforms（由液态曲面与拓扑线框共享）
+      const planeWidth = 14.5;
+      const planeHeight = 10.5;
+
+      const uniforms = {
+        uTime:           { value: 0.0 },
+        uViscosity:      { value: 0.68 },
+        uStiffness:      { value: 1.45 },
+        uColorDeep:      { value: new THREE.Color(initialDeepHex) },
+        uColorCrest:     { value: new THREE.Color(initialCrestHex) },
+        uMouse:          { value: new THREE.Vector2(0.0, 0.0) },
+        uMouseTrail:     { value: new THREE.Vector2(0.0, 0.0) },
+        uMouseDelta:     { value: new THREE.Vector2(0.0, 0.0) },
+        uMouseVelocity:  { value: 0.0 },
+        uPulse:          { value: 0.0 },
+        uPlaneSize:      { value: new THREE.Vector2(planeWidth, planeHeight) },
+        uSurfaceOpacity: { value: 1.0 },
+        uWireOpacity:    { value: 0.24 }
+      };
+
+      // 挂到 window 方便开发者在控制台实时调试 uniforms
+      window.rheologyUniforms = uniforms;
+
+      // 高细分度液态曲面（256x256 = 65,536 个面片细分，保证顶点变形丝滑度）
+      const surfaceGeometry = new THREE.PlaneGeometry(planeWidth, planeHeight, 256, 256);
+      const surfaceMaterial = new THREE.ShaderMaterial({
+        vertexShader: vertexShader,
+        fragmentShader: surfaceFragmentShader,
+        uniforms: uniforms,
+        transparent: true,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+      const surfaceMesh = new THREE.Mesh(surfaceGeometry, surfaceMaterial);
+      surfaceMesh.rotation.x = -0.34;
+      scene.add(surfaceMesh);
+
+      // 拓扑线框叠层（128x128 保证清晰利落的拓扑网孔结构，避免高频摩尔纹）
+      const wireGeometry = new THREE.PlaneGeometry(planeWidth, planeHeight, 128, 128);
+      const wireMaterial = new THREE.ShaderMaterial({
+        vertexShader: vertexShader,
+        fragmentShader: wireframeFragmentShader,
+        uniforms: uniforms,
+        wireframe: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const wireMesh = new THREE.Mesh(wireGeometry, wireMaterial);
+      wireMesh.rotation.x = surfaceMesh.rotation.x;
+      wireMesh.position.z = 0.015; // 极小偏移，彻底消除与曲面的 Z-fighting
+      scene.add(wireMesh);
+
+      /* ========================================================================
+         3. 非牛顿流体弹簧阻尼物理模型（弹性恢复与惯性阻尼）
+         ======================================================================== */
+      const physics = {
+        targetMouse: new THREE.Vector2(0, 0),    // 原始归一化指针目标
+        springPos:   new THREE.Vector2(0, 0),    // 弹簧阻尼平滑后的交互中心
+        springVel:   new THREE.Vector2(0, 0),    // 交互中心速度向量
+        trailPos:    new THREE.Vector2(0, 0),    // 滞后粘弹性尾迹中心
+        lastRawMouse: new THREE.Vector2(0, 0),
+        rawSpeed:    0.0,                        // 瞬时输入速度
+        smoothSpeed: 0.0,                        // 惯性阻尼后的剪切速率
+        speedVel:    0.0,                        // 剪切速率恢复弹簧速度
+        isPointerInside: false,
+        pulseEnergy: 0.0
+      };
+
+      function updatePointerFromClient(clientX, clientY) {
+        const nx = (clientX / window.innerWidth) * 2.0 - 1.0;
+        const ny = -(clientY / window.innerHeight) * 2.0 + 1.0;
+
+        if (!physics.isPointerInside) {
+          physics.lastRawMouse.set(nx, ny);
+          physics.isPointerInside = true;
+        }
+
+        const dx = nx - physics.lastRawMouse.x;
+        const dy = ny - physics.lastRawMouse.y;
+        const instantDist = Math.hypot(dx, dy);
+
+        // 将单帧位移映射为剪切速率并累加到瞬时速度缓冲
+        physics.rawSpeed = Math.min(physics.rawSpeed + instantDist * 14.5, 3.6);
+        physics.targetMouse.set(nx, ny);
+        physics.lastRawMouse.set(nx, ny);
+      }
+
+      window.addEventListener("pointermove", function (e) {
+        updatePointerFromClient(e.clientX, e.clientY);
+      }, { passive: true });
+
+      window.addEventListener("pointerdown", function (e) {
+        // 仅在直接点击画布区域时触发轻脉冲，避免与按钮冲突
+        if (e.target === canvas) {
+          updatePointerFromClient(e.clientX, e.clientY);
+          physics.pulseEnergy = 1.0;
+          physics.rawSpeed = Math.min(physics.rawSpeed + 1.4, 3.6);
+        }
+      }, { passive: true });
+
+      document.addEventListener("mouseleave", function () {
+        physics.isPointerInside = false;
+        // 离开窗口后目标缓慢回归中心，依靠弹簧阻尼自然平复
+        physics.targetMouse.set(0, 0);
+      });
+
+      /* ========================================================================
+         4. 视觉形态切换与 Uniforms 控制面板交互
+         ======================================================================== */
+      const modeConfigs = {
+        hybrid:    { label: "融合拓扑", surfaceOpacity: 1.0,  wireOpacity: 0.24 },
+        liquid:    { label: "液态曲面", surfaceOpacity: 1.0,  wireOpacity: 0.0  },
+        wireframe: { label: "拓扑线框", surfaceOpacity: 0.06, wireOpacity: 0.88 }
+      };
+      const modeOrder = ["hybrid", "liquid", "wireframe"];
+      let currentMode = "hybrid";
+      let targetSurfaceOpacity = modeConfigs.hybrid.surfaceOpacity;
+      let targetWireOpacity = modeConfigs.hybrid.wireOpacity;
+
+      const modeButtons = document.querySelectorAll(".mode-btn");
+      const cycleModeBtn = document.getElementById("cycle-mode-btn");
+      const cycleModeText = document.getElementById("cycle-mode-text");
+      const pulseCtaBtn = document.getElementById("pulse-cta-btn");
+
+      function setVisualMode(mode) {
+        if (!modeConfigs[mode]) return;
+        currentMode = mode;
+        targetSurfaceOpacity = modeConfigs[mode].surfaceOpacity;
+        targetWireOpacity = modeConfigs[mode].wireOpacity;
+        cycleModeText.textContent = modeConfigs[mode].label;
+
+        modeButtons.forEach(function (btn) {
+          const isActive = btn.dataset.mode === mode;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-selected", isActive ? "true" : "false");
+        });
+      }
+
+      modeButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          setVisualMode(btn.dataset.mode);
+        });
+      });
+
+      cycleModeBtn.addEventListener("click", function () {
+        const nextIndex = (modeOrder.indexOf(currentMode) + 1) % modeOrder.length;
+        setVisualMode(modeOrder[nextIndex]);
+      });
+
+      pulseCtaBtn.addEventListener("click", function () {
+        // 释放一次强流变冲击波，模拟高剪切瞬态撞击
+        physics.pulseEnergy = 1.0;
+        physics.rawSpeed = 2.4;
+      });
+
+      // 调参抽屉开关
+      const toggleControlsBtn = document.getElementById("toggle-controls-btn");
+      const controlsDrawer = document.getElementById("controls-drawer");
+
+      toggleControlsBtn.addEventListener("click", function () {
+        const isOpen = controlsDrawer.classList.toggle("open");
+        toggleControlsBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      });
+
+      // Uniforms 控件绑定
+      const inputViscosity = document.getElementById("input-viscosity");
+      const inputStiffness = document.getElementById("input-stiffness");
+      const inputColorDeep = document.getElementById("input-color-deep");
+      const inputColorCrest = document.getElementById("input-color-crest");
+      const valViscosity = document.getElementById("val-viscosity");
+      const valStiffness = document.getElementById("val-stiffness");
+      const telParams = document.getElementById("tel-params");
+      const resetParamsBtn = document.getElementById("reset-params-btn");
+      const presetButtons = document.querySelectorAll(".preset-btn");
+
+      const colorPresets = {
+        indigo:   { deep: "#0a0a0f", crest: "#4f46e5" },
+        mercury:  { deep: "#080a0f", crest: "#cbd5e1" },
+        amethyst: { deep: "#0c0714", crest: "#a855f7" }
+      };
+
+      function syncTelemetryParams() {
+        valViscosity.textContent = uniforms.uViscosity.value.toFixed(2);
+        valStiffness.textContent = uniforms.uStiffness.value.toFixed(2);
+        telParams.textContent =
+          uniforms.uViscosity.value.toFixed(2) + " / " + uniforms.uStiffness.value.toFixed(2);
+      }
+
+      function applyColors(deepHex, crestHex) {
+        uniforms.uColorDeep.value.set(deepHex);
+        uniforms.uColorCrest.value.set(crestHex);
+        scene.background.set(deepHex);
+        document.documentElement.style.setProperty("--bg-deep", deepHex);
+        document.documentElement.style.setProperty("--accent-crest", crestHex);
+        inputColorDeep.value = deepHex;
+        inputColorCrest.value = crestHex;
+      }
+
+      inputViscosity.addEventListener("input", function () {
+        uniforms.uViscosity.value = parseFloat(inputViscosity.value);
+        syncTelemetryParams();
+      });
+
+      inputStiffness.addEventListener("input", function () {
+        uniforms.uStiffness.value = parseFloat(inputStiffness.value);
+        syncTelemetryParams();
+      });
+
+      inputColorDeep.addEventListener("input", function () {
+        applyColors(inputColorDeep.value, inputColorCrest.value);
+        presetButtons.forEach(function (b) { b.classList.remove("active"); });
+      });
+
+      inputColorCrest.addEventListener("input", function () {
+        applyColors(inputColorDeep.value, inputColorCrest.value);
+        presetButtons.forEach(function (b) { b.classList.remove("active"); });
+      });
+
+      presetButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const preset = colorPresets[btn.dataset.preset];
+          if (!preset) return;
+          applyColors(preset.deep, preset.crest);
+          presetButtons.forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+        });
+      });
+
+      resetParamsBtn.addEventListener("click", function () {
+        uniforms.uViscosity.value = 0.68;
+        uniforms.uStiffness.value = 1.45;
+        inputViscosity.value = "0.68";
+        inputStiffness.value = "1.45";
+        applyColors(initialDeepHex, initialCrestHex);
+        setVisualMode("hybrid");
+        presetButtons.forEach(function (b) {
+          b.classList.toggle("active", b.dataset.preset === "indigo");
+        });
+        syncTelemetryParams();
+      });
+
+      /* ========================================================================
+         5. 窗口 Resize 自适应与 requestAnimationFrame 渲染循环
+         ======================================================================== */
+      function handleResize() {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      }
+
+      window.addEventListener("resize", handleResize);
+
+      const stateDot = document.getElementById("state-dot");
+      const stateLabel = document.getElementById("state-label");
+      const telVelocity = document.getElementById("tel-velocity");
+
+      const clock = new THREE.Clock();
+      let rafId = null;
+
+      function animate() {
+        rafId = requestAnimationFrame(animate);
+
+        // 限制最大步长，防止切后台回来后物理积分发散
+        const dt = Math.min(clock.getDelta(), 0.05);
+        uniforms.uTime.value += dt;
+
+        /* --------------------------------------------------------------------
+           弹簧阻尼微分方程（二阶粘弹性系统）：
+           a = k * (target - x) - c * v
+           粘稠度 uViscosity 越大，系统阻尼 c 越高、回弹越绵密缓慢；
+           剪切刚度 uStiffness 越大，弹性恢复系数 k 越强。
+           -------------------------------------------------------------------- */
+        const visc = uniforms.uViscosity.value;
+        const stiff = uniforms.uStiffness.value;
+
+        const springK = 14.0 + stiff * 10.0;
+        const dampingC = 4.5 + visc * 6.2;
+
+        const ax = (physics.targetMouse.x - physics.springPos.x) * springK - physics.springVel.x * dampingC;
+        const ay = (physics.targetMouse.y - physics.springPos.y) * springK - physics.springVel.y * dampingC;
+
+        physics.springVel.x += ax * dt;
+        physics.springVel.y += ay * dt;
+        physics.springPos.x += physics.springVel.x * dt;
+        physics.springPos.y += physics.springVel.y * dt;
+
+        // 滞后拖尾坐标（lerp 因子随粘稠度反比变化，高粘稠拖尾更长）
+        const trailLerp = 1.0 - Math.exp(-dt * (5.2 / (0.65 + visc)));
+        physics.trailPos.lerp(physics.springPos, trailLerp);
+
+        // 剪切速率惯性衰减：鼠标停止后残余能量像粘稠液体般缓慢回弹平复
+        const rawDecay = Math.exp(-dt * (4.8 / (0.55 + visc * 0.75)));
+        physics.rawSpeed *= rawDecay;
+
+        const speedSpringK = 18.0;
+        const speedDamping = 5.0 + visc * 4.5;
+        const speedAcc = (physics.rawSpeed - physics.smoothSpeed) * speedSpringK - physics.speedVel * speedDamping;
+        physics.speedVel += speedAcc * dt;
+        physics.smoothSpeed = Math.max(0.0, physics.smoothSpeed + physics.speedVel * dt);
+
+        // 径向脉冲波缓慢消散
+        if (physics.pulseEnergy > 0.001) {
+          physics.pulseEnergy = Math.max(0.0, physics.pulseEnergy - dt * (0.68 / (0.6 + visc * 0.5)));
+        }
+
+        // 更新 Shader Uniforms
+        uniforms.uMouse.value.copy(physics.springPos);
+        uniforms.uMouseTrail.value.copy(physics.trailPos);
+        uniforms.uMouseDelta.value.set(physics.springVel.x * 0.12, physics.springVel.y * 0.12);
+        uniforms.uMouseVelocity.value = physics.smoothSpeed;
+        uniforms.uPulse.value = physics.pulseEnergy;
+
+        // 视觉形态不透明度平滑插值
+        const modeLerp = 1.0 - Math.exp(-dt * 8.0);
+        uniforms.uSurfaceOpacity.value += (targetSurfaceOpacity - uniforms.uSurfaceOpacity.value) * modeLerp;
+        uniforms.uWireOpacity.value += (targetWireOpacity - uniforms.uWireOpacity.value) * modeLerp;
+
+        // 轻微相机视差，增强 3D 纵深沉浸感
+        camera.position.x += (physics.springPos.x * 0.35 - camera.position.x) * (1.0 - Math.exp(-dt * 2.5));
+        camera.position.y += (-1.55 + physics.springPos.y * 0.25 - camera.position.y) * (1.0 - Math.exp(-dt * 2.5));
+        camera.lookAt(0, 0.1, 0);
+
+        // 更新极简状态遥测 UI
+        const effectiveShear = physics.smoothSpeed * stiff;
+        telVelocity.textContent = effectiveShear.toFixed(3) + " rad/s";
+        const isThickening = effectiveShear > 0.45;
+        stateDot.classList.toggle("thickening", isThickening);
+        stateLabel.textContent = isThickening ? "剪切增稠激活态" : "低速粘稠流动态";
+
+        renderer.render(scene, camera);
+      }
+
+      // 启动主循环并在页面卸载时清理
+      syncTelemetryParams();
+      animate();
+
+      window.addEventListener("beforeunload", function () {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        surfaceGeometry.dispose();
+        wireGeometry.dispose();
+        surfaceMaterial.dispose();
+        wireMaterial.dispose();
+        renderer.dispose();
+      });
+    })();
+  </script>
+</body>
+</html>

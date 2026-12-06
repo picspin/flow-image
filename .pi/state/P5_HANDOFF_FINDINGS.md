@@ -1,5 +1,36 @@
 # P5 handoff findings — containerized 3D CFD second compute layer
 
+## Banner rework — direct reference rheology port
+
+**Status:** implemented locally in worktree branch `feat/flow-image-banner`; no push or merge. This round is presentation-only and does not alter numerical calculations.
+
+- Ported the visual implementation directly from `docs/reference-rheology-hero.html`: its 3D simplex and curl noise, `evaluateRheologyField`, finite-difference normal reconstruction, shear-rate viscous drag, capillary ripples, ridged shear-thickening, and radial pulse wave now run in the banner shader.
+- Ported the reference topology density: the liquid surface is **256×256**, with a **128×128** wireframe overlay. The reference three-mode targets are retained, and topology wireframe is promoted to the default (0.88 wire over 0.06 surface).
+- Kept only strip-specific adaptations: bounded PerspectiveCamera scene, Flow-Image's light Radix banner treatment and app font stack, pale liquid surface, dark-indigo wireframe, capped DPR, visibility pause, reduced-motion static frame, and semantic CSS/WebGL/module fallback. The effect remains locally vendored through `web/vendor/three.module.min.js` with no runtime CDN and no calculation-state access.
+- Added direct-port red-first assertions for the reference shader signatures, finite-difference normals, geometry density, reference mode targets, all rheology terms, palette, and app typography. The focused UI, headless, and i18n checks pass. Existing zh/en WebGL captures remain at `docs/banner-web-zh.png` and `docs/banner-web-en.png`; recapture is pending because the browser bridge was unable to attach to its already-running profile.
+
+```handoff
+target: w1:p1
+topic: direct-reference-rheology-banner-port
+findings: The Flow-Image banner now directly ports the reference rheology hero's shader mechanics and dual-layer density: 256×256 surface, 128×128 wireframe, simplex/curl field, viscous wake, capillary and ridged shear response, pulse wave, and spring-damper pointer model. Wireframe is default at the reference target opacity over the reference subtle surface. Only the strip camera, light palette, Flow-Image typography, and protective performance/fallback policy differ. Focused UI, headless, and i18n tests pass; full verify twice and a fresh screenshot capture remain pending due environment access restrictions. Frozen P1/P2 baselines remain 513.3026 and 741.0932 HU from the previously completed smoke verification.
+```
+
+## Banner and copy round — Flow-Image masthead
+
+**Status:** superseded by the topology-led rework above. This round is presentation-only and does not alter numerical calculations.
+
+- Added `web/flow-banner.mjs`: a lightweight 54×26 Three.js shader mesh with pointer-driven decaying curl perturbations that evoke a non-Newtonian flow field. It runs only with WebGL and normal motion; it pauses while off-screen and caps device pixel ratio at 1.5. The CSS gradient and semantic text remain when WebGL is unavailable or motion is reduced.
+- Vendored **Three.js v0.160.0** at `web/vendor/three.module.min.js`, SHA-256 `3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6`. It loads only from the local vendor path; there is no runtime CDN dependency.
+- Rewrote hero scope copy for the current CTA and contrast-enhanced CT injection scenarios: coronary/pulmonary, head-neck, abdominal liver, and the main cardiopulmonary pathways. Replaced internal `P5`/`P6` language in the local-3D card with content-led straight-tube, bifurcation, stenosis, and dual-input wording.
+- Restyled card navigation as a flat contiguous strip: square corners, 0.5px dividers, no shadow, Radix palette retained, and existing keyboard/sticky/mobile behavior preserved.
+- Added red-first `test/banner-ui.test.js`, updated the headless gate for the banner, and captured `docs/banner-web-zh.png` / `docs/banner-web-en.png` from a live WebGL-enabled page. Focused gates passed: `npm run test:ui`, `npm run test:i18n`, `npm run test:headless`, and `npm run smoke`. P1/P2 frozen baselines remained **513.3026 HU** and **741.0932 HU**.
+
+```handoff
+target: w1:p1
+topic: flow-image-banner-copy-flat-navigation
+findings: Interactive locally-vendored Three.js mesh banner added with WebGL and reduced-motion fallbacks. CTA and enhanced-CT scope copy now covers coronary pulmonary head-neck and abdominal liver scenarios. Internal P5/P6 panel labels were replaced with content-led local-3D wording. Breadcrumb cards are a flat sharp-cornered contiguous strip. Focused UI i18n headless and smoke gates passed; zh/en screenshots are docs/banner-web-zh.png and docs/banner-web-en.png; frozen P1/P2 baselines remain 513.3026 and 741.0932 HU.
+```
+
 **Status:** P5 scope A complete. Two real OpenFOAM runs committed; `npm run verify` green twice; zh/en screenshots at `docs/p5-web-zh.png` and `docs/p5-web-en.png`.
 **Remote actions:** none. Local commit only. Nothing pushed or merged.
 **Research-use status:** research prototype only. No calibration is locally phantom-validated.

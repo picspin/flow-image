@@ -27,6 +27,7 @@ async function loadP5Artifacts() {
 import { DEFAULT_LOCALE, createTranslator, isLocale } from "../shared/i18n.mjs";
 import { DEFAULT_CARD_ID, UI_CARDS, getCard, nextCardId } from "../shared/ui-cards.mjs";
 import { buildEvidenceBundle, evidenceFileName, listEvidenceFormats, renderEvidence } from "../shared/evidence-export.mjs";
+import { mountFlowBanner } from "./flow-banner.mjs";
 
 const $ = (id) => document.getElementById(id);
 const defaults = createDefaultInput();
@@ -768,6 +769,9 @@ document.addEventListener("keydown", (event) => {
 // Load the committed CFD artifacts before the first render so the P5 panel is
 // never briefly shown as a fixture. A failed fetch leaves the labeled fallback.
 await loadP5Artifacts();
+// Presentation-only handle: lets a headless check confirm the banner mesh exists
+// and responds to the pointer. It carries no calculation state.
+globalThis.__flowlineBanner = await mountFlowBanner().catch(() => null);
 initOptionLists();
 applyStaticText();
 showCard(DEFAULT_CARD_ID);

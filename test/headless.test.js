@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { createReadStream, existsSync, mkdtempSync, rmSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { existsSync, mkdtempSync, rmSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
+import { createSandboxServer } from "../scripts/serve.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -34,20 +34,17 @@ async function removeProfileDir(dir) {
   }
 }
 
-const ROOT = join(import.meta.dirname, "..");
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+const CHROME = process.env.CHROME_BIN ?? [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome", "/usr/bin/chromium"
+].find(existsSync);
 
 function startStaticServer() {
-  const server = createServer((req, res) => {
-    const pathname = new URL(req.url, "http://localhost").pathname;
-    const requestPath = pathname === "/" ? "/web/index.html" : (pathname.startsWith("/shared/") ? pathname : `/web${pathname}`);
-    const filePath = normalize(join(ROOT, requestPath));
-    if (!filePath.startsWith(ROOT) || !existsSync(filePath)) { res.writeHead(404).end("Not found"); return; }
-    res.writeHead(200, { "Content-Type": TYPES[extname(filePath)] || "application/octet-stream", "Cache-Control": "no-store" });
-    createReadStream(filePath).pipe(res);
+  const server = createSandboxServer();
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }));
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
 }
 
 async function waitForDebugger(port, deadlineMs = 20000) {
@@ -88,15 +85,20 @@ function connectCdp(wsUrl) {
   return { ready, send, once, evaluate, close: () => socket.close() };
 }
 
-test("headless render: locale toggle switches the UI to English and back", { timeout: 90000 }, async (t) => {
-  if (!existsSync(CHROME)) { t.skip("Google Chrome not installed; skipping headless render check"); return; }
+test("browser E2E: bilingual navigation, simulation input and saved evidence CSV", { timeout: 90000 }, async (t) => {
+  if (!CHROME || !existsSync(CHROME)) {
+    assert.ok(!process.env.CI && !process.env.CHROME_BIN, "Chrome is required; set CHROME_BIN to a working executable");
+    t.skip("Chrome not installed locally");
+    return;
+  }
 
   const { server, port: appPort } = await startStaticServer();
   const profile = mkdtempSync(join(tmpdir(), "flowline-chrome-"));
   const debugPort = 9333 + Math.floor(Math.random() * 400);
   const chrome = spawn(CHROME, [
     "--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars"
+    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
+    ...(process.getuid?.() === 0 ? ["--no-sandbox"] : [])
   ], { stdio: "ignore" });
 
   let cdp;
@@ -310,9 +312,36 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.ok(bundleShape.boundary >= 4, "every panel boundary must travel with the evidence");
     const csvHead = await cdp.evaluate("globalThis.__flowline.renderEvidence(globalThis.__flowline.buildEvidence(), 'csv').split('\\n')[0]");
     assert.equal(csvHead, "section,item,value,unit,note");
-    // Clicking the CSV button downloads a file and reports it.
-    const download = await cdp.evaluate("(async () => { const button = document.getElementById('export-csv'); button.click(); await new Promise((r) => setTimeout(r, 80)); return document.getElementById('export-status').textContent; })()");
-    assert.match(download, /\.csv$/, `export must report the downloaded file, saw: ${download}`);
+    // Exercise the real HTTP server, user input, numerical rendering and CSV download.
+    const beforeEdit = await cdp.evaluate("document.querySelector('.metric strong').textContent");
+    const edited = await cdp.evaluate(`(() => {
+      const slider = document.getElementById("contrast-volume");
+      const original = slider.value;
+      slider.value = String(Number(original) - 10);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      return { original, displayed: document.getElementById("contrast-volume-out").textContent };
+    })()`);
+    assert.match(edited.displayed, new RegExp(String(Number(edited.original) - 10)));
+    assert.notEqual(await cdp.evaluate("document.querySelector('.metric strong').textContent"), beforeEdit, "a changed dose must recalculate the visible output");
+    const downloadDir = join(profile, "downloads");
+    mkdirSync(downloadDir);
+    await cdp.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloadDir });
+    await cdp.evaluate("document.getElementById('export-csv').click()");
+    let downloaded;
+    for (let i = 0; i < 50 && !downloaded; i += 1) {
+      downloaded = readdirSync(downloadDir).find(name => name.endsWith(".csv"));
+      if (!downloaded) await sleep(100);
+    }
+    assert.ok(downloaded, "the browser must save an actual CSV file");
+    const csv = readFileSync(join(downloadDir, downloaded), "utf8");
+    assert.equal(csv.split("\n")[0].trim(), csvHead);
+    const expected = await cdp.evaluate("globalThis.__flowline.renderEvidence(globalThis.__flowline.buildEvidence(), 'csv')");
+    assert.equal(csv, expected, "downloaded contents must reflect the edited scenario");
+    await cdp.evaluate(`(() => {
+      const slider = document.getElementById("contrast-volume");
+      slider.value = ${JSON.stringify(edited.original)};
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
     // The detailed engineering tables are folded, not expanded, by default.
     const folds = await cdp.evaluate("[...document.querySelectorAll('details.detail-fold')].map((d) => d.open)");
     assert.ok(folds.length >= 5, `the detailed tables must be foldable, saw ${folds.length}`);

@@ -1,0 +1,79 @@
+name: Sandbox end-to-end
+on:
+  push:
+    branches: [master, 'ci/**']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Browser and model regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Require the runner browser
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
+      - name: Exercise simulation, browser UI and export
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          npm run verify 2>&1 | tee evidence/verify.log
+      - name: Retain regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sandbox-browser
+          path: evidence/
+          if-no-files-found: warn
+
+  openfoam:
+    name: Fresh OpenFOAM straight-tube solve (ARM64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Rebuild the ignored wheel cache
+        run: |
+          mkdir -p evidence
+          python -m pip download --only-binary=:all: --dest container/p5/wheels -r container/p5/requirements.txt
+          sha256sum container/p5/wheels/*.whl > evidence/wheels.sha256
+      - name: Regenerate the 0D inlet and build OpenFOAM
+        run: |
+          set -o pipefail
+          node scripts/p5-aif-table.mjs ccta | tee evidence/aif.json
+          npm run cfd:build 2>&1 | tee evidence/container-build.log
+          docker image inspect flowline-cfd:p5 --format '{{.Id}} {{.Architecture}}' > evidence/image.txt
+      - name: Solve and validate freshly generated output (no fixture fallback)
+        run: |
+          set -o pipefail
+          out="$(mktemp -d "$PWD/evidence/openfoam.XXXXXX")"
+          docker run --rm --platform linux/arm64 -v "$out:/work/out" flowline-cfd:p5 2>&1 | tee evidence/container-run.log
+          node scripts/check-fresh-cfd.mjs "$out" | tee evidence/cfd-gates.json
+      - name: Retain solver evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sandbox-openfoam
+          path: evidence/
+          if-no-files-found: warn

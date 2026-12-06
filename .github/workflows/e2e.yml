@@ -34,6 +34,10 @@ jobs:
           "$chrome" --version
           echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
       - name: Exercise simulation, browser UI and export
+        env:
+          # The downloaded headless shell has no Ubuntu AppArmor profile. This
+          # job is an ephemeral, read-only runner and browses only localhost.
+          FLOW_CI_ISOLATED_CHROME: '1'
         run: |
           set -o pipefail
           mkdir -p evidence

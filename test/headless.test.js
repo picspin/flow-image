@@ -47,10 +47,12 @@ function startStaticServer() {
   });
 }
 
-async function waitForDebugger(port, deadlineMs = 20000) {
+async function waitForDebugger(port, launchError, deadlineMs = 20000) {
   const start = Date.now();
   while (Date.now() - start < deadlineMs) {
-    try { const res = await fetch(`http://127.0.0.1:${port}/json/version`); if (res.ok) return; } catch { /* not ready */ }
+    const failure = launchError();
+    if (failure) throw new Error(failure);
+    try { const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) }); if (res.ok) return; } catch { /* not ready */ }
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error("Chrome DevTools endpoint did not become ready");
@@ -65,7 +67,8 @@ function connectCdp(wsUrl) {
   socket.onmessage = (message) => {
     const data = JSON.parse(message.data);
     if (data.id && pending.has(data.id)) {
-      const { resolve, reject } = pending.get(data.id); pending.delete(data.id);
+      const { resolve, reject, timer } = pending.get(data.id); pending.delete(data.id);
+      clearTimeout(timer);
       data.error ? reject(new Error(data.error.message)) : resolve(data.result);
     }
   };
@@ -106,12 +109,23 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
   const chrome = spawn(CHROME, [
     "--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
-    ...(process.getuid?.() === 0 ? ["--no-sandbox"] : [])
-  ], { stdio: "ignore" });
+    ...(process.getuid?.() === 0 || process.env.FLOW_CI_ISOLATED_CHROME === "1" ? ["--no-sandbox"] : [])
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  let chromeStderr = "";
+  let chromeSpawnError;
+  chrome.on("error", error => { chromeSpawnError = error; });
+  chrome.stderr.setEncoding("utf8");
+  chrome.stderr.on("data", chunk => { chromeStderr = (chromeStderr + chunk).slice(-8000); });
 
   let cdp;
   try {
-    await waitForDebugger(debugPort);
+    await waitForDebugger(debugPort, () => {
+      if (chromeSpawnError) return `Could not launch Chrome: ${chromeSpawnError.message}`;
+      if (chrome.exitCode !== null || chrome.signalCode !== null) {
+        return `Chrome exited before CDP was ready (${chrome.exitCode ?? chrome.signalCode})`;
+      }
+      return null;
+    });
     const appUrl = `http://127.0.0.1:${appPort}/`;
     const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" })).json();
     cdp = connectCdp(target.webSocketDebuggerUrl);
@@ -435,6 +449,9 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
     // No user-visible element is left untranslated after the round trip.
     const emptyI18n = await cdp.evaluate("[...document.querySelectorAll('[data-i18n]')].filter((n) => !n.textContent.trim()).map((n) => n.dataset.i18n)");
     assert.deepEqual(emptyI18n, [], `untranslated nodes: ${emptyI18n.join(", ")}`);
+  } catch (error) {
+    if (chromeStderr.trim()) t.diagnostic(`Chrome stderr:\n${chromeStderr.trim()}`);
+    throw error;
   } finally {
     cdp?.close();
     chrome.kill("SIGKILL");

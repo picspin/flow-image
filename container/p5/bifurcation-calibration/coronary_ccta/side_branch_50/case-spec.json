@@ -1,0 +1,12 @@
+{
+  "version": "p6-bifurcation-case-v1",
+  "classId": "coronary_ccta",
+  "caseId": "side_branch_50",
+  "geometry": "idealized_structured_t_bifurcation",
+  "radiusMm": 1.7,
+  "outletPressureReferencesM2S2": {
+    "left": 0.006,
+    "right": 0.0
+  },
+  "status": "prepared"
+}

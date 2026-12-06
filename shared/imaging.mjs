@@ -16,6 +16,7 @@ import {
   CALIBRATION_STATUS_PLACEHOLDER, CALIBRATION_STATUS_SOURCED,
   getCalibrationForCondition
 } from "./calibration-registry.mjs";
+import { getTargetKernel } from "./transfer-kernels.mjs";
 import {
   CT_TYPES, ENERGY_LADDER_SOURCES, conditionDefinitions, conditionIdFor,
   energyLadder, energyUnitFor, spectrumLabel
@@ -76,7 +77,9 @@ export const CROSS_VENDOR_DEMO_CONDITION_IDS = Object.freeze([
 /** Display / evaluation side. Window and ROI sampling never enter ImagingCondition. */
 export const EVALUATION_CONDITIONS = Object.freeze({
   ccta: { id: "ccta", label: "CCTA", target: "aortic_root", windowWidth: 800, windowLevel: 100, roiSampling: "mean", targetHu: 350 },
-  ctpa: { id: "ctpa", label: "CTPA", target: "pulmonary_artery", windowWidth: 700, windowLevel: 100, roiSampling: "mean", targetHu: 250 }
+  ctpa: { id: "ctpa", label: "CTPA", target: "pulmonary_artery", windowWidth: 700, windowLevel: 100, roiSampling: "mean", targetHu: 250 },
+  head_neck_cta: { id: "head_neck_cta", label: "Head-neck CTA", target: "carotid_mca", windowWidth: 700, windowLevel: 150, roiSampling: "mean", targetHu: 360, minHu: 300, maxHu: 420, triggerRangeHu: [90, 150], preferredTriggerHu: 120 },
+  abdominal_liver_cta: { id: "abdominal_liver_cta", label: "Abdominal liver CTA", target: "liver_dual_input", windowWidth: 400, windowLevel: 70, roiSampling: "mean", targetHu: 300, minHu: 250, maxHu: 400, preferredTriggerHu: 120 }
 });
 
 const EPSILON = 1e-12;
@@ -121,6 +124,9 @@ export function getEvaluationCondition(evaluationId) {
   if (!evaluation) throw new Error(`Unknown evaluation condition: ${evaluationId}`);
   return evaluation;
 }
+
+/** Target-bed transfer-kernel lookup remains separate from the imaging condition. */
+export function getEvaluationKernel(evaluationId) { return getTargetKernel(evaluationId); }
 
 /** Reserved body-size interface. It is illustrative, not locally validated. */
 export function patientAttenuationFactor({ weightKg, waterEquivalentDiameterMm = null, detectorType }) {

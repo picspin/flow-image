@@ -29,6 +29,16 @@ const SOURCE_EID = Object.freeze({
   vendorUrl: "https://www.siemens-healthineers.com/computed-tomography"
 });
 
+const SOURCE_PCCT_40KEV_BJR = Object.freeze({
+  citation: "Sartoretti T, et al. Photon-counting detector coronary CT angiography: impact of virtual monoenergetic imaging and iterative reconstruction on image quality. British Journal of Radiology. 2023;96(1143):20220466.",
+  doi: "10.1259/bjr.20220466", pmid: "36633005",
+  url: "https://pubmed.ncbi.nlm.nih.gov/36633005/",
+  conditions: "PCD-CT CCTA phantom and patient study; 40 keV virtual monoenergetic image and QIR reconstruction level. This is a condition-specific literature anchor, not a universal energy/noise formula.",
+  reportedNoiseComparison: "The abstract reports a 69% noise increase from 70 keV QIR-4 to 40 keV QIR-off; the body reports 35 HU versus 11 HU as a 68.6% reduction in the reverse direction.",
+  reportedQir4Outcome: "40 keV QIR-4 reported CNR 46.1 ± 1.8 and vessel attenuation 1098 ± 14 HU; 40 keV QIR-3 had a slightly higher numerical attenuation mean of 1109 ± 29 HU with no QIR attenuation difference.",
+  supportingFourierAssessment: "Kawashima H, et al. Phys Eng Sci Med. 2025;48(1):143-153. PMID 39658761; doi:10.1007/s13246-024-01499-6. The PCD-CT versus dual-source DECT phantom NPS/TTF study reported 25.7–39.9% higher detectability index at 40 keV under stated dose and iodine conditions. PMID 38560586 is unrelated and is not used."
+});
+
 const SOURCE_PCCT = Object.freeze({
   citation: "Rajiah PS, et al. High-Pitch Multienergy Coronary CT Angiography in Dual-Source Photon-Counting Detector CT Scanner at Low Iodinated Contrast Dose. Investigative Radiology. 2023;58(9):681-690.",
   doi: "10.1097/RLI.0000000000000961", pmid: "36822655",
@@ -44,6 +54,10 @@ const SOURCE_PCCT = Object.freeze({
  * placeholder by construction.
  */
 const CURATED = Object.freeze({
+  pcct_cdte_40: Object.freeze({
+    source: SOURCE_PCCT_40KEV_BJR, huPerMgIMl: 52, uncertaintyHuPerMgIMl: null, noisePenalty: 1.69,
+    note: "40 keV CdTe PCCT noise penalty is a sourced BJR 2023 literature estimate: the reported phantom comparison is 69% more noise at 40 keV QIR-off than 70 keV QIR-4. It is retained as a condition-specific anchor and is not extrapolated to other PCD-CT materials, reconstructions, dose levels, or patient sizes."
+  }),
   eid_wide_detector_120: Object.freeze({
     source: SOURCE_EID, huPerMgIMl: 25, uncertaintyHuPerMgIMl: 2.5, noisePenalty: 1.0,
     note: "120 kVp wide-detector EID reference slope, retained for the published CCTA attenuation scale."
@@ -66,14 +80,15 @@ const CURATED = Object.freeze({
   })
 });
 
-const VERSION = "2026.1";
-const DATE = "2026-12-03";
+const VERSION = "2026.2";
+const DATE = "2026-12-06";
 
 function sourced(condition, curated) {
+  const isPcd40KevAnchor = condition.id === "pcct_cdte_40";
   return Object.freeze({
     calibrationId: `cal-${condition.id.replace(/_/g, "-")}-${VERSION}`,
     conditionId: condition.id, version: VERSION, date: DATE,
-    status: CALIBRATION_STATUS_SOURCED, provenanceClass: "vendor_spectral_plus_literature",
+    status: CALIBRATION_STATUS_SOURCED, provenanceClass: isPcd40KevAnchor ? "literature_estimate" : "vendor_spectral_plus_literature",
     source: curated.source, huPerMgIMl: curated.huPerMgIMl,
     uncertaintyHuPerMgIMl: curated.uncertaintyHuPerMgIMl,
     noisePenalty: curated.noisePenalty, cnrReferenceMin: 8, validated: false,

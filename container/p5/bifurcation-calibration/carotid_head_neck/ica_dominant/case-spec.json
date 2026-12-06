@@ -1,0 +1,12 @@
+{
+  "version": "p6-bifurcation-case-v1",
+  "classId": "carotid_head_neck",
+  "caseId": "ica_dominant",
+  "geometry": "idealized_structured_t_bifurcation",
+  "radiusMm": 3.0,
+  "outletPressureReferencesM2S2": {
+    "left": 0.0,
+    "right": 0.012
+  },
+  "status": "prepared"
+}

@@ -40,6 +40,20 @@ export const GEOMETRIES = Object.freeze({
     id: "bifurcation", label: "Bifurcation", kind: "bifurcation",
     delayS: 0.15, dispersionS: 0.35, attenuation: 0.94, stenosisFraction: 0
   },
+  stenosis_30_49: {
+    id: "stenosis_30_49", label: "Stenosis 30–49%", kind: "stenosis", stenosisPercent: 40,
+    delayS: 0.18, dispersionS: 0.45, attenuation: 0.91, stenosisFraction: 0.40
+  },
+  stenosis_50_69: {
+    id: "stenosis_50_69", label: "Stenosis 50–69%", kind: "stenosis", stenosisPercent: 60,
+    delayS: 0.42, dispersionS: 0.95, attenuation: 0.77, stenosisFraction: 0.60
+  },
+  stenosis_70_99: {
+    id: "stenosis_70_99", label: "Stenosis 70–99%", kind: "stenosis", stenosisPercent: 80,
+    delayS: 0.88, dispersionS: 1.75, attenuation: 0.58, stenosisFraction: 0.80
+  },
+  // Compatibility aliases preserve P1/P2 baseline fixtures. P6 UI and reports
+  // expose the three clinical severity intervals above.
   stenosis_50: {
     id: "stenosis_50", label: "Stenosis 50%", kind: "stenosis", stenosisPercent: 50,
     delayS: 0.35, dispersionS: 0.90, attenuation: 0.82, stenosisFraction: 0.5

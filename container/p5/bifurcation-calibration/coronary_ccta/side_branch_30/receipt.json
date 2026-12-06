@@ -1,0 +1,41 @@
+{
+  "version": "p6-bifurcation-receipt-v1",
+  "case": {
+    "version": "p6-bifurcation-case-v1",
+    "classId": "coronary_ccta",
+    "caseId": "side_branch_30",
+    "geometry": "idealized_structured_t_bifurcation",
+    "radiusMm": 1.7,
+    "outletPressureReferencesM2S2": {
+      "left": 0.0,
+      "right": 0.012
+    },
+    "status": "prepared"
+  },
+  "mesh": {
+    "negativeVolumeCount": 0,
+    "meshOk": true,
+    "maxNonOrthogonalityDeg": 0.0,
+    "maxSkewness": 8.163653716e-14,
+    "cellCount": 960
+  },
+  "solver": {
+    "reachedEndTime": true,
+    "finalResidual": 2.027259569e-09,
+    "timeSteps": 12000
+  },
+  "outlet": {
+    "left": {
+      "peakTimeS": 16.692,
+      "peakMgIml": 16.035141949,
+      "samples": 12000
+    },
+    "right": {
+      "peakTimeS": 16.74,
+      "peakMgIml": 16.032178222,
+      "samples": 12000
+    },
+    "observedLeftSplitRatio": 0.5494348051955595,
+    "splitSamples": 1200
+  }
+}

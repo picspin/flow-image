@@ -24,7 +24,8 @@ The checks are deliberately separated so a UI failure cannot disguise a physics 
 | P3 surrogate/inverse/calibration | `npm run test:p3` | 0D regression surrogate (TEC peak ≤10%, inference <100 ms), inverse optimization (inner search + outer 0D recheck), Test Bolus calibration, FNO + residual U-Net 3D field surrogate, discrete OEM acquisition protocols, P3 pipeline |
 | Calibration, imaging, published TEC | `npm run test:p4` | versioned source/date records, explicit placeholders, CT type → discrete energy hierarchy, split EID types, categorical acquisition modes, CCTA/CTPA TEC reference gates |
 | P5 containerized CFD | `npm run test:p5` | container contract (pinned arm64 image, one-command build), straight-tube mesh receipt, solver convergence, AIF coupling alignment, two-run reproducibility, real-field training seam, property + differential checks |
-| Headless render | `npm run test:headless` | real Chrome: locale toggle switches UI to English and back (incl. the P1, P2, and P3 panels) |
+| P6 0D and local-3D calibration | `npm run test:p6` | three-case receipt promotion per bifurcation class, calibrated-carotid head-neck 0D path, identity-kernel baseline differential, non-negative target transport, stenosis and blocked-liver guards |
+| Headless render | `npm run test:headless` | real Chrome: locale toggle switches UI to English and back (including the P6 panel) |
 | End-to-end smoke | `npm run smoke` | CCTA and CTPA curve generation + pressure gate + P1 chain + cross-vendor demo + case library + P2 chain + P3 chain |
 | Full local gate | `npm run verify` | all above in sequence |
 
@@ -144,9 +145,36 @@ The online **0D regression surrogate** and the **FNO + residual U-Net field surr
 - **Boundary:** noise is a **model estimate, not a dose measurement**; ranking is within this model only and is **not clinical advice**. The panel says so in both locales.
 - **Test:** `test/image-quality.test.js` (6 cases) pins the low-kVp noise ordering, the body-size effect, the per-window gates, full-condition ranking, and the 5 mL dose rule.
 
-## Dose control: 5 mL contrast step
+## P6 protocol refinement: 1 mL dose control and 0D-first architecture
 
-- Contrast volume is stepped in **5 mL** increments. The rule is a shared contract (`CONTRAST_VOLUME_STEP_ML`, `isContrastVolumeStep`) enforced at the UI input boundary and honored by the inverse-optimizer grid; the slider already stepped by 5. The internal test-bolus reference (12 mL) is a fit input, not the dose control, and is unaffected.
+- Contrast volume is stepped in **1 mL** increments. `CONTRAST_VOLUME_STEP_ML = 1`; the UI accepts 20–90 mL in 1 mL steps and validates the shared contract before simulation. The authoritative 0D inverse grid also searches 20–90 mL in 1 mL steps. The internal 12 mL test-bolus reference remains a distinct fit input.
+- The four-compartment **0D** model remains the only protocol inverse-search and time-density-curve path. OpenFOAM 3D runs are P1 field-validation and display evidence only; they are never launched from `optimizeProtocol()`. Broad CFD retraining needs an accumulated multi-thousand-case corpus and is out of scope.
+- Safety is unchanged for every scenario: L1 Hagen–Poiseuille plus local losses, saline Blasius branch where applicable, and the 300 psi hard cutoff.
+
+## P6 bifurcation calibration receipt
+
+Nine real idealized structured 3D OpenFOAM T-bifurcation cases were run in `flowline-cfd:p5` and promoted under `container/p5/bifurcation-calibration/`. Each receipt records a 960-cell 3D mesh, zero negative volumes, `Mesh OK`, finite final residual, end-time completion, outlet TEC peaks and observed flow split. The promotion gate refuses a missing or invalid receipt.
+
+| Class | Cases | Mean left split | Mean delay | Extra dispersion | Peak retention |
+|---|---:|---:|---:|---:|---:|
+| Carotid head-neck | symmetric, ICA-dominant, ECA-dominant | 0.5000 | 0.3747 s | 0.0057 s | 0.9998 |
+| Aortoiliac abdominal | symmetric, left-dominant, right-dominant | 0.5000 | 0.2667 s | 0.0020 s | 0.9999 |
+| Coronary CCTA | symmetric, side-branch 30, side-branch 50 | 0.5082 | 0.4647 s | 0.0155 s | 0.9996 |
+
+`shared/bifurcation-calibration-node.mjs` validates and aggregates the receipts; `scripts/promote-bifurcation-calibrations.mjs` produces the committed browser-safe registry. The carotid kernel now feeds the head-neck 0D target curve. CCTA remains identity in the P0 inverse path, preserving the frozen CCTA/CTPA baselines; its coronary receipt is P1 validation/display evidence only. Liver CTA remains blocked because the repository contains the dual-input concept but no numerical arterial/portal weights, timing, dispersion or attenuation plan.
+
+## P6 stenosis and new-scenario boundary
+
+- ROI-average stenosis kernels cover 30–49%, 50–69% and 70–99%. Each has an explicit delay, extra dispersion and attenuation. The output reports distal target sufficiency, delayed peak, qualitative uniform/heterogeneous downstream filling and low/moderate/high pseudo-filling-defect risk.
+- This transport assessment **does not calculate CT-FFR** and must not be presented as a CT-FFR solver.
+- Head-neck CTA uses the calibrated carotid transfer kernel. Its supplied anchor is common-carotid/MCA 300–420 HU, trigger 90–150 HU, with 120 HU preferred. The inverse proposal remains pressure-gated.
+- Abdominal liver CTA is represented as a disabled/blocked scenario until the numeric dual-input plan is supplied. No parameters were invented.
+
+## P6 image-quality literature anchor and 4D-flow provenance
+
+- `cal-pcct-cdte-40-2026.2` is a **condition-specific literature estimate**, not a universal energy formula: CdTe PCD-CT CCTA phantom/patient context, 40 keV VMI, the study's QIR/dose conditions. Sartoretti et al., *BJR* 2023, PMID 36633005, DOI `10.1259/bjr.20220466`, reported 69% higher phantom noise from 70 keV QIR-4 to 40 keV QIR-off; 40 keV QIR-4 CNR 46.1 ± 1.8 and vessel attenuation 1098 ± 14 HU. The registry pins noise penalty 1.69 only for that record.
+- Supporting Fourier assessment: Kawashima et al., DOI `10.1007/s13246-024-01499-6`, PMID **39658761**, measured NPS/TTF and 25.7–39.9% higher detectability at 40 keV under its PCD-CT phantom dose/iodine conditions. PMID 38560586 is unrelated and is explicitly not used.
+- `shared/four-d-flow-anchors.mjs` records published 4D-flow inlet waveform and outlet distribution anchors with provenance and limitations. It creates no solver and does not silently change default 0D or 3D boundaries.
 
 ## Clinical readability pass and evidence export
 
@@ -225,7 +253,8 @@ Update the applicable gate(s) when a diff changes any of the following:
 - `shared/p3-pipeline.mjs` → `test/p3-pipeline.test.js` and the P3 branch of the smoke gate.
 - `shared/cfd-reference.mjs` / `container/p5/` → `test/p5-cfd.test.js`, `test/p5-property.test.js`, `test/p5-differential.test.js`, and the P5 branch of the smoke gate. The container must stay pinned to `opencfd/openfoam-default:2412` at `linux/arm64`; the negative-volume hard gate must stay 0; the two-run peak-HU difference must stay within 1%; the CFD-to-0D peak-time error must stay within 2 s; the field-surrogate seam must stay labeled `training_seam_only`; the real receipt must carry a finite residual and real time steps; and the committed inlet table must match the CCTA 0D AIF.
 - `shared/image-quality.mjs` (SNR / noise) → `test/image-quality.test.js`; low-kVp EID-CT noise must exceed the 120 kVp reference, every registered condition must be scored, and the boundary must stay marked a model estimate.
-- Contrast-volume stepping → `test/image-quality.test.js`; the 5 mL rule (`CONTRAST_VOLUME_STEP_ML`) must hold at the input boundary and in the inverse grid.
+- `shared/transfer-kernels.mjs` / `container/p5/bifurcation-calibration/` → `npm run test:p6`; every promoted class needs its complete receipt set with zero negative volume, mesh/solver/outlet evidence, and no P0 CCTA/CTPA baseline drift. Keep 3D outside `optimizeProtocol()`.
+- Contrast-volume stepping → `test/image-quality.test.js`; the 1 mL rule (`CONTRAST_VOLUME_STEP_ML`) must hold at the input boundary and in every inverse grid.
 - Any new or changed user-visible string → add the key to **both** locales in `shared/i18n.mjs`; the missing-key gate fails on a one-sided key, and the headless gate fails on an untranslated `[data-i18n]` node.
 - Locale toggle / persistence → headless render gate (round trip and `localStorage` assertions).
 - Mini Program adapter → verify import is still from `shared/zero-d.mjs` and `shared/i18n.mjs`, not a forked calculator or dictionary.

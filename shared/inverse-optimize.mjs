@@ -70,7 +70,7 @@ function huConversion({ scenario, weightKg }) {
 function candidateGrid() {
   const grid = [];
   for (let rate = 2.5; rate <= 6 + 1e-9; rate += 0.5) {
-    for (let volume = 20; volume <= 90; volume += 5) {
+    for (let volume = 20; volume <= 90; volume += 1) {
       grid.push({ rateMlS: Number(rate.toFixed(2)), contrastVolumeMl: volume, salineVolumeMl: 30 });
     }
   }

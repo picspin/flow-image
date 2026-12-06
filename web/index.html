@@ -37,7 +37,7 @@
         <div class="control-header"><h2 data-i18n="controls.heading"></h2><button type="button" id="reset" data-i18n="controls.reset"></button></div>
         <fieldset>
           <legend data-i18n="controls.study"></legend>
-          <label><span data-i18n="controls.scenario"></span><select id="scenario"><option value="ccta" data-i18n="controls.scenarioCcta"></option><option value="ctpa" data-i18n="controls.scenarioCtpa"></option></select></label>
+          <label><span data-i18n="controls.scenario"></span><select id="scenario"><option value="ccta" data-i18n="controls.scenarioCcta"></option><option value="ctpa" data-i18n="controls.scenarioCtpa"></option><option value="head_neck_cta" data-i18n="controls.scenarioHeadNeck"></option><option value="abdominal_liver_cta" disabled data-i18n="controls.scenarioLiverBlocked"></option></select></label>
           <div class="imaging-controls">
             <label><span data-i18n="controls.ctType"></span><select id="ct-type"></select></label>
           </div>
@@ -53,7 +53,7 @@
           </div>
           <div class="twocol compact">
             <label><span data-i18n="controls.rate"></span><output id="rate-out"></output><input id="rate" type="range" min="2" max="10" value="5" step="0.1"><span data-i18n="controls.rateUnit"></span></label>
-            <label><span data-i18n="controls.contrast"></span><output id="contrast-volume-out"></output><input id="contrast-volume" type="range" min="20" max="90" value="60" step="5"><span data-i18n="controls.volumeUnit"></span></label>
+            <label><span data-i18n="controls.contrast"></span><output id="contrast-volume-out"></output><input id="contrast-volume" type="range" min="20" max="90" value="60" step="1"><span data-i18n="controls.volumeUnit"></span></label>
           </div>
           <label class="range-row"><span data-i18n="controls.saline"></span><output id="saline-volume-out"></output><input id="saline-volume" type="range" min="0" max="60" value="30" step="5"><span data-i18n="controls.volumeUnit"></span></label>
           <div class="property-strip" id="property-strip"></div>
@@ -171,6 +171,14 @@
       <p class="lede" data-i18n="p5.lede"></p>
       <div id="p5-cfd" class="p2-figures"></div>
       <p class="p2-boundary" data-i18n="p5.boundary"></p>
+    </section>
+
+    <section class="p2-panel" aria-labelledby="p6-heading">
+      <div class="panel-title"><div><h2 id="p6-heading" data-i18n="p6.heading"></h2></div></div>
+      <p class="lede" data-i18n="p6.lede"></p>
+      <div id="p6-calibration" class="p2-figures"></div>
+      <div id="p6-stenosis" class="p2-figures"></div>
+      <p class="p2-boundary" data-i18n="p6.liverBlocked"></p>
     </section>
 
     <section class="p2-panel" aria-labelledby="p3-heading">

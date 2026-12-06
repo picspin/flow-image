@@ -14,7 +14,9 @@ export const BASE_NOISE_HU = 18;
 
 export const ANATOMY_WINDOWS = Object.freeze({
   ccta: Object.freeze({ id: "ccta", backgroundHu: 50, maxNoiseHu: 32, targetHu: EVALUATION_CONDITIONS.ccta.targetHu, cnrMin: 8 }),
-  ctpa: Object.freeze({ id: "ctpa", backgroundHu: 40, maxNoiseHu: 32, targetHu: EVALUATION_CONDITIONS.ctpa.targetHu, cnrMin: 8 })
+  ctpa: Object.freeze({ id: "ctpa", backgroundHu: 40, maxNoiseHu: 32, targetHu: EVALUATION_CONDITIONS.ctpa.targetHu, cnrMin: 8 }),
+  head_neck_cta: Object.freeze({ id: "head_neck_cta", backgroundHu: 45, maxNoiseHu: 32, targetHu: EVALUATION_CONDITIONS.head_neck_cta.targetHu, cnrMin: 8 }),
+  abdominal_liver_cta: Object.freeze({ id: "abdominal_liver_cta", backgroundHu: 65, maxNoiseHu: 35, targetHu: EVALUATION_CONDITIONS.abdominal_liver_cta.targetHu, cnrMin: 7 })
 });
 
 function finite(value, label) { if (!Number.isFinite(value)) throw new Error(`${label} must be finite`); return value; }

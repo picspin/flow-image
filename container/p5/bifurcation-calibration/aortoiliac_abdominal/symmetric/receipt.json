@@ -1,0 +1,41 @@
+{
+  "version": "p6-bifurcation-receipt-v1",
+  "case": {
+    "version": "p6-bifurcation-case-v1",
+    "classId": "aortoiliac_abdominal",
+    "caseId": "symmetric",
+    "geometry": "idealized_structured_t_bifurcation",
+    "radiusMm": 6.0,
+    "outletPressureReferencesM2S2": {
+      "left": 0.0,
+      "right": 0.0
+    },
+    "status": "prepared"
+  },
+  "mesh": {
+    "negativeVolumeCount": 0,
+    "meshOk": true,
+    "maxNonOrthogonalityDeg": 0.0,
+    "maxSkewness": 2.973835464e-14,
+    "cellCount": 960
+  },
+  "solver": {
+    "reachedEndTime": true,
+    "finalResidual": 3.220807673e-09,
+    "timeSteps": 12000
+  },
+  "outlet": {
+    "left": {
+      "peakTimeS": 16.516,
+      "peakMgIml": 16.039317961,
+      "samples": 12000
+    },
+    "right": {
+      "peakTimeS": 16.516,
+      "peakMgIml": 16.039317963,
+      "samples": 12000
+    },
+    "observedLeftSplitRatio": 0.4999999999950415,
+    "splitSamples": 1200
+  }
+}

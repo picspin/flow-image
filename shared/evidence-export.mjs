@@ -19,7 +19,9 @@
  * browser.
  */
 
-export const EVIDENCE_EXPORT_VERSION = "evidence-export-v1";
+import { assessStenosisRoi } from "./stenosis-assessment.mjs";
+
+export const EVIDENCE_EXPORT_VERSION = "evidence-export-v2";
 
 const finite = (value) => Number.isFinite(value);
 const round = (value, digits) => (finite(value) ? Number(value.toFixed(digits)) : null);
@@ -176,6 +178,29 @@ function p3Sections(t, report) {
   };
 }
 
+function p6Section(t, result) {
+  const kernel = result.metadata.targetKernel;
+  const calibration = result.metadata.bifurcationCalibration;
+  const stenosis = assessStenosisRoi({
+    aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
+    gradeId: "stenosis_50_69",
+    targetHu: result.metadata.evaluation.targetHu,
+    huPerMgIMl: result.metadata.imaging.huPerMgIMl
+  });
+  return section("p6", t("p6.heading"), [
+    row(t("p6.bifurcationStatus"), calibration.status),
+    row(t("p6.caseCount"), calibration.caseCount, "", calibration.artifactRoot ?? ""),
+    row(t("p6.kernelDelay"), round(kernel.delayS, 4), "s"),
+    row(t("p6.kernelDispersion"), round(kernel.dispersionS, 4), "s"),
+    row(t("p6.kernelAttenuation"), round(kernel.attenuation, 4)),
+    row(t("p6.stenosis"), stenosis.grade.label),
+    row(t("p6.filling"), stenosis.downstreamSpatialFilling.uniformity),
+    row(t("p6.pseudoRisk"), stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk),
+    row(t("p6.ctFfrBoundary"), stenosis.downstreamSpatialFilling.ctFfrInterpretation),
+    row(t("p6.liverBlocked"), kernel.id === "abdominal_liver_cta" ? kernel.missingPlan : "—")
+  ]);
+}
+
 function p5Section(t, p5) {
   if (!p5) return null;
   const { result, solver, coupling, training, repro } = p5;
@@ -213,6 +238,7 @@ export function buildEvidenceBundle({ locale, generatedAt, t, result, imageQuali
   if (p1Table) tables.push(p1Table);
   if (p2Parts) { sections.push(...p2Parts.sections); tables.push(...p2Parts.tables); }
   if (p3Parts) { sections.push(...p3Parts.sections); tables.push(...p3Parts.tables); }
+  sections.push(p6Section(t, result));
   const cfd = p5Section(t, p5);
   if (cfd) sections.push(cfd);
 

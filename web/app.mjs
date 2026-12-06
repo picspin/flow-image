@@ -5,6 +5,8 @@ import {
 import { CROSS_VENDOR_DEMO_CONDITION_IDS, energyLadderRange, listCtTypes, patientAttenuationFactor, resolveImagingConditionId } from "../shared/imaging.mjs";
 import { assessImageQuality, rankImagingConditions } from "../shared/image-quality.mjs";
 import { GEOMETRIES } from "../shared/local-mixing.mjs";
+import { BIFURCATION_CALIBRATIONS, getStenosisKernel } from "../shared/transfer-kernels.mjs";
+import { assessStenosisRoi } from "../shared/stenosis-assessment.mjs";
 import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-demo.mjs";
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { buildP3Report } from "../shared/p3-pipeline.mjs";
@@ -92,14 +94,15 @@ function setImagingSelection(imagingId) {
 function ctTypeOptions() {
   return listCtTypes().map((type) => [type.id, t(`ctType.${type.id}`)]);
 }
+const displayGeometries = () => Object.values(GEOMETRIES).filter((geometry) => !["stenosis_50", "stenosis_75"].includes(geometry.id));
 function initOptionLists() {
   setOptions("agent", runnableAgents.map(([id, agent]) => [id, agent.name]));
   setOptions("ct-type", ctTypeOptions());
   setImagingSelection(defaults.imagingId);
   $("agent").value = defaults.agentId;
-  // P1 cross-vendor demo: geometry labels are localized, so this list is rebuilt
-  // on locale change (see applyStaticText). Option values stay language-neutral.
-  setOptions("p1-geometry", [["", t("p1.geometryNone")], ...Object.values(GEOMETRIES).map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
+  // P6 exposes the three clinical stenosis intervals; older 50/75 aliases stay
+  // only in the baseline fixtures and never appear as clinician-facing choices.
+  setOptions("p1-geometry", [["", t("p1.geometryNone")], ...displayGeometries().map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
 }
 
 function applyStaticText() {
@@ -122,7 +125,7 @@ function applyStaticText() {
   setOptions("ct-type", ctTypeOptions());
   $("ct-type").value = chosenType;
   const chosen = $("p1-geometry").value;
-  setOptions("p1-geometry", [["", t("p1.geometryNone")], ...Object.values(GEOMETRIES).map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
+  setOptions("p1-geometry", [["", t("p1.geometryNone")], ...displayGeometries().map((g) => [g.id, t(`p1.geo.${g.id}`)])]);
   $("p1-geometry").value = chosen;
 }
 
@@ -132,7 +135,7 @@ function formatted(n, digits = 1) { return Number(n).toFixed(digits).replace(/\.
 
 function readInput() {
   const scenario = $("scenario").value;
-  // The dose control is 5 mL stepped; the slider enforces it and this guards the
+  // The dose control is 1 mL stepped; the slider enforces it and this guards the
   // contract if the DOM is driven programmatically.
   const contrastVolumeMl = number("contrast-volume");
   if (!isContrastVolumeStep(contrastVolumeMl)) throw new Error(`contrast volume ${contrastVolumeMl} mL is not a ${CONTRAST_VOLUME_STEP_ML} mL step`);
@@ -284,6 +287,7 @@ function refresh() {
   renderCrossVendorDemo();
   renderP2Panel();
   renderP5Panel();
+  renderP6Panel(result);
   renderP3Panel();
 }
 
@@ -383,6 +387,36 @@ function renderP2Panel() {
   ].join("");
   void m;
   lastReport.p2 = report;
+}
+
+// P6 shows compact clinician-facing calibration status. The actual receipt tables
+// remain in the evidence export; P6 never brings a 3D solve into inverse search.
+function renderP6Panel(result) {
+  const calibration = result.metadata.bifurcationCalibration;
+  const kernel = result.metadata.targetKernel;
+  const calibratedKernel = kernel.bifurcationClass ? BIFURCATION_CALIBRATIONS[kernel.bifurcationClass] : null;
+  const currentGeometry = $("p1-geometry").value;
+  const stenosisId = ["stenosis_30_49", "stenosis_50_69", "stenosis_70_99"].includes(currentGeometry) ? currentGeometry : "stenosis_50_69";
+  const stenosis = assessStenosisRoi({
+    aif: result.points.map((point) => ({ tS: point.tS, mgIml: point.aorticMgMl })),
+    gradeId: stenosisId,
+    targetHu: result.metadata.evaluation.targetHu,
+    huPerMgIMl: result.metadata.imaging.huPerMgIMl
+  });
+  const statusLabel = calibration.available ? t("p6.calibrated") : calibration.status;
+  $("p6-calibration").innerHTML = [
+    figure(t("p6.bifurcationStatus"), statusLabel),
+    figure(t("p6.caseCount"), `${calibration.caseCount}/${calibration.casePlan?.length ?? 0}`),
+    figure(t("p6.kernelDelay"), `${formatted(calibratedKernel?.delayS ?? 0, 3)} s`),
+    figure(t("p6.kernelDispersion"), `${formatted(calibratedKernel?.extraDispersionS ?? 0, 3)} s`),
+    figure(t("p6.kernelAttenuation"), formatted(calibratedKernel?.attenuation ?? 1, 3))
+  ].join("");
+  $("p6-stenosis").innerHTML = [
+    figure(t("p6.stenosis"), getStenosisKernel(stenosisId).label),
+    figure(t("p6.filling"), t(`p6.uniformity.${stenosis.downstreamSpatialFilling.uniformity}`)),
+    figure(t("p6.pseudoRisk"), t(`p6.risk.${stenosis.downstreamSpatialFilling.pseudoFillingDefectRisk}`)),
+    figure(t("p6.ctFfrBoundary"), "—")
+  ].join("");
 }
 
 // P5 second compute layer: the machine-readable straight-tube CFD receipt.

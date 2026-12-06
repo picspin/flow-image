@@ -53,7 +53,7 @@ export const SURROGATE_FEATURE_NAMES = Object.freeze([
 /** Training / applicability domain. Queries outside these ranges are low-confidence. */
 export const SURROGATE_FEATURE_RANGES = Object.freeze({
   rateMlS: { min: 2, max: 7 },
-  contrastVolumeMl: { min: 20, max: 95 },
+  contrastVolumeMl: { min: 20, max: 90 },
   salineVolumeMl: { min: 0, max: 60 },
   weightKg: { min: 45, max: 140 },
   heightCm: { min: 145, max: 205 },
@@ -158,7 +158,7 @@ export function buildTrainingSet({ count = 400, offset = 0 } = {}) {
       return min + frac * (max - min);
     };
     const feature = [
-      draw(0), draw(1), draw(2), draw(3), draw(4), draw(5), draw(6),
+      draw(0), Math.round(draw(1)), draw(2), draw(3), draw(4), draw(5), draw(6),
       index % 2 === 0 ? 1 : 0
     ];
     const result = simulate(inputFromFeatures(feature));

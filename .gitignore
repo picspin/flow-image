@@ -5,5 +5,9 @@ node_modules/
 # Scratch compute output (container runs, verify logs) — never committed evidence
 .pi/workspace/
 
+# Python compilation cache
+__pycache__/
+*.pyc
+
 # Vendored P5 container wheels (142 MB, rebuilt from container/p5/requirements.txt)
 container/p5/wheels/

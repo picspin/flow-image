@@ -43,8 +43,8 @@ test("every calibration record carries a version id, a source citation and a dat
 });
 
 test("the design-doc-named detector classes are sourced, with real literature identifiers", () => {
-  const eid = getCalibrationRecord("cal-eid-wide-detector-120-2026.1");
-  const pcct = getCalibrationRecord("cal-pcct-cdte-70-2026.1");
+  const eid = getCalibrationRecord("cal-eid-wide-detector-120-2026.2");
+  const pcct = getCalibrationRecord("cal-pcct-cdte-70-2026.2");
   for (const record of [eid, pcct]) {
     assert.equal(record.status, CALIBRATION_STATUS_SOURCED, `${record.calibrationId} must be sourced`);
     assert.notEqual(record.provenanceClass, "illustrative_placeholder");
@@ -52,6 +52,21 @@ test("the design-doc-named detector classes are sourced, with real literature id
     assert.match(record.source.pmid, /^\d{6,9}$/, `${record.calibrationId}: needs a PMID`);
     assert.ok(record.uncertaintyHuPerMgIMl > 0, `${record.calibrationId}: a sourced estimate must state its uncertainty`);
   }
+});
+
+test("40 keV CdTe noise penalty is pinned to the BJR PCD-CT literature anchor", () => {
+  const record = getCalibrationRecord("cal-pcct-cdte-40-2026.2");
+  assert.equal(record.status, CALIBRATION_STATUS_SOURCED);
+  assert.equal(record.provenanceClass, "literature_estimate");
+  assert.equal(record.noisePenalty, 1.69, "the 40 keV PCD-CT anchor is the reported 69% phantom noise increase");
+  assert.equal(record.source.pmid, "36633005");
+  assert.match(record.source.reportedNoiseComparison, /69%/);
+  assert.match(record.source.reportedQir4Outcome, /46\.1.*1\.8/);
+  assert.match(record.source.reportedQir4Outcome, /1098.*14/);
+  assert.match(record.source.supportingFourierAssessment, /39658761/);
+  assert.match(record.source.supportingFourierAssessment, /25\.7.*39\.9/);
+  assert.match(record.source.supportingFourierAssessment, /38560586 is unrelated/);
+  assert.match(record.note, /not extrapolated|not a universal/i);
 });
 
 test("red line: an energy without a sourced value stays an explicit placeholder", () => {

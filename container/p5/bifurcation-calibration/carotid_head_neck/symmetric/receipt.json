@@ -1,0 +1,41 @@
+{
+  "version": "p6-bifurcation-receipt-v1",
+  "case": {
+    "version": "p6-bifurcation-case-v1",
+    "classId": "carotid_head_neck",
+    "caseId": "symmetric",
+    "geometry": "idealized_structured_t_bifurcation",
+    "radiusMm": 3.0,
+    "outletPressureReferencesM2S2": {
+      "left": 0.0,
+      "right": 0.0
+    },
+    "status": "prepared"
+  },
+  "mesh": {
+    "negativeVolumeCount": 0,
+    "meshOk": true,
+    "maxNonOrthogonalityDeg": 0.0,
+    "maxSkewness": 4.634955481e-14,
+    "cellCount": 960
+  },
+  "solver": {
+    "reachedEndTime": true,
+    "finalResidual": 6.278719877e-10,
+    "timeSteps": 12000
+  },
+  "outlet": {
+    "left": {
+      "peakTimeS": 16.624,
+      "peakMgIml": 16.037939047,
+      "samples": 12000
+    },
+    "right": {
+      "peakTimeS": 16.624,
+      "peakMgIml": 16.037939047,
+      "samples": 12000
+    },
+    "observedLeftSplitRatio": 0.5000000000230008,
+    "splitSamples": 1200
+  }
+}

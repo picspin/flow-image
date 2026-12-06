@@ -80,3 +80,21 @@ findings: P5 containerized 3D CFD second compute layer delivered for the straigh
 ## Limits
 
 The container receipts and gates confirm code- and solve-level research invariants only. They are not clinical validation, patient-specific prediction, or a scan-protocol recommendation. The field surrogate is not retrained on a broad CFD corpus in this round. A local phantom program and prospective clinical validation remain required before any validation claim.
+
+## P6 handoff — 0D protocol refinement plus local 3D validation
+
+**Status:** P6 complete locally. No remote action, push, merge or secret access.
+
+- **Dose and safety:** contrast is a 1 mL shared contract from 20–90 mL in UI and authoritative 0D optimizer grids. Extravasation safety remains L1 Hagen–Poiseuille plus local losses with the 300 psi hard cutoff. Frozen P1/P2 peaks remain 513.3026 and 741.0932 HU.
+- **Architecture:** four-compartment 0D remains the protocol/TDC inverse-search engine. OpenFOAM is P1 field validation/display only and is not invoked by `optimizeProtocol()`. Wide CFD retraining remains out of scope.
+- **Bifurcation receipts:** nine real idealized structured 3D OpenFOAM cases are committed under `container/p5/bifurcation-calibration/`: carotid symmetric/ICA-dominant/ECA-dominant, aortoiliac symmetric/left-dominant/right-dominant, and coronary symmetric/side-branch-30/side-branch-50. All receipts have 960 cells, zero negative volumes, `Mesh OK`, finite residuals below 1e-5 and completed end time. Promotion verifies every receipt before generating the browser-safe registry. Derived transfer values: carotid split 0.5000 delay 0.3747 s dispersion 0.0057 s retention 0.9998; aortoiliac 0.5000, 0.2667 s, 0.0020 s, 0.9999; coronary 0.5082, 0.4647 s, 0.0155 s, 0.9996. These are idealized calibration-style data, not patient-specific claims.
+- **Scenarios:** head-neck CTA applies the promoted carotid kernel with the supplied 300–420 HU carotid/MCA and 90–150 HU trigger anchors (120 HU preferred) while preserving the pressure gate. Liver CTA stays disabled and engine-blocked: the repository identifies arterial/portal dual input conceptually but supplies no numerical weights, timing, dispersion or attenuation. No values were invented.
+- **Stenosis:** 30–49%, 50–69% and 70–99% ROI-average transfer kernels report distal sufficiency, peak delay, qualitative filling uniformity and low/moderate/high pseudo-filling-defect risk. The UI/export makes the explicit boundary: this is not a CT-FFR solver.
+- **Evidence:** 4D-flow MRI anchors are provenance-only and do not alter default boundaries or build a solver. The 40 keV CdTe penalty remains a condition-specific BJR 2023 literature estimate (PMID 36633005; 69% noise anchor, QIR/dose conditions recorded). Fourier support is DOI `10.1007/s13246-024-01499-6`, correct PMID 39658761; PMID 38560586 is unrelated and excluded.
+- **Gates:** P6 has an isolated test gate (`npm run test:p6`), calibration-promotion receipt validation, target non-negativity property coverage, identity-kernel frozen-baseline differential coverage, head-neck/blocked-liver smoke checks, and both-locale UI coverage. Full verification and screenshots are recorded with this local handoff.
+
+```handoff
+ target: p6:p0-p1
+ topic: zero-d-protocol-and-bifurcation-validation
+ findings: 0D remains the only inverse-search and TDC engine. Nine real verified OpenFOAM idealized bifurcation cases were promoted into three small transfer-kernel receipts for P1 validation/display. Head-neck CTA uses the calibrated carotid kernel with the supplied HU and trigger anchors while preserving the hard injection-pressure gate. Liver dual-input parameters were not found numerically so liver CTA remains blocked. Stenosis assessment is ROI-average transport only and explicitly not CT-FFR. The 40 keV PCD-CT BJR literature anchor and published 4D-flow provenance are recorded with condition and scope limits. P1/P2 frozen baselines remain 513.3026 and 741.0932 HU.
+```

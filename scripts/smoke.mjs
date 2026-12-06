@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createDefaultInput, optimizeProtocol, simulate } from "../shared/zero-d.mjs";
+import { BIFURCATION_CALIBRATIONS } from "../shared/transfer-kernels.mjs";
+import { FOUR_D_FLOW_ANCHORS, fourDFlowCoInput } from "../shared/four-d-flow-anchors.mjs";
 import { CROSS_VENDOR_DEMO_CONDITION_IDS } from "../shared/imaging.mjs";
 import { localMixingToHu } from "../shared/local-mixing.mjs";
 import { buildCrossVendorDemo, fixedDemoInput, generateCaseLibrary, validateCaseRecord } from "../shared/cross-vendor-demo.mjs";
@@ -18,6 +20,21 @@ for (const scenario of ["ccta", "ctpa"]) {
   assert.ok(result.metrics.contrastPressure.totalPsi <= 300.0001, `${scenario}: pressure hard gate`);
   const proposal = optimizeProtocol(input, { targetHu: result.metadata.evaluation.targetHu, minimumPlatformS: 2 });
   assert.ok(proposal?.result?.points?.length > 0, `${scenario}: inverse preview`);
+}
+
+// --- P6 0D-only head-neck path plus guarded liver dual-input path --------------------
+{
+  const headNeck = simulate({ ...base, scenario: "head_neck_cta", evaluationId: "head_neck_cta" });
+  assert.equal(headNeck.metadata.model, "four_compartment_0d", "P6: head-neck stays in the 0D path");
+  assert.equal(headNeck.metadata.bifurcationCalibration.status, "calibrated_openfoam", "P6: carotid calibration receipt promoted");
+  assert.ok(headNeck.metrics.contrastPressure.totalPsi <= 300.0001, "P6: head-neck pressure hard gate");
+  assert.throws(() => simulate({ ...base, scenario: "abdominal_liver_cta", evaluationId: "abdominal_liver_cta" }), /does not state arterial\/portal weights/i, "P6: liver stays blocked without numeric dual input");
+  for (const calibration of Object.values(BIFURCATION_CALIBRATIONS)) {
+    assert.equal(calibration.status, "calibrated_openfoam", `P6: ${calibration.id} receipt status`);
+    assert.equal(calibration.caseCount, 3, `P6: ${calibration.id} receipt count`);
+  }
+  assert.ok(FOUR_D_FLOW_ANCHORS.length >= 3, "P6: published 4D-flow provenance anchors");
+  assert.ok(fourDFlowCoInput("berhane_2020_healthy_thoracic").coLMin > 0, "P6: selectable 4D-flow CO anchor");
 }
 
 // --- P1 end-to-end: 0D AIF -> local mixing -> virtual HU, for CCTA and CTPA ---------

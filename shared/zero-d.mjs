@@ -15,7 +15,8 @@
  * still C -> HU | ImagingCondition; this module only forwards to that module.
  */
 
-import { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, concentrationToHu, getEvaluationCondition, getImagingCondition, patientAttenuationFactor } from "./imaging.mjs";
+import { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, concentrationToHu, getEvaluationCondition, getEvaluationKernel, getImagingCondition, patientAttenuationFactor } from "./imaging.mjs";
+import { bifurcationCalibrationStatus } from "./transfer-kernels.mjs";
 
 export { EVALUATION_CONDITIONS, IMAGING_CONDITIONS, patientAttenuationFactor };
 
@@ -238,6 +239,62 @@ function transportStep(massMg, volumeMl, flowMlS, incomingMassFluxMgS, dtS) {
   return Math.max(0, massMg + inflowMg - outflowMg);
 }
 
+function sampleLinear(series, index) {
+  if (index <= 0) return series[0];
+  if (index >= series.length - 1) return series[series.length - 1];
+  const low = Math.floor(index);
+  const fraction = index - low;
+  return series[low] * (1 - fraction) + series[low + 1] * fraction;
+}
+
+function gaussianKernel(sigmaS, timestepS) {
+  const sigma = Math.max(sigmaS, 1e-6);
+  const half = Math.max(1, Math.round((4 * sigma) / timestepS));
+  const kernel = [];
+  for (let i = -half; i <= half; i += 1) kernel.push(Math.exp(-((i * timestepS) ** 2) / (2 * sigma ** 2)));
+  const sum = kernel.reduce((total, value) => total + value, 0);
+  return kernel.map((value) => value / sum);
+}
+
+function applyTransferKernel(aif, kernel, timestepS) {
+  const inlet = aif.map((point) => point.mgIml);
+  const blur = gaussianKernel(kernel.dispersionS, timestepS);
+  const half = (blur.length - 1) / 2;
+  return aif.map((point, index) => {
+    const delayedIndex = index - kernel.delayS / timestepS;
+    let convolved = 0;
+    for (let k = 0; k < blur.length; k += 1) convolved += sampleLinear(inlet, delayedIndex + k - half) * blur[k];
+    return { tS: point.tS, mgIml: Math.max(0, kernel.attenuation * convolved) };
+  });
+}
+
+function resolveTargetCurve({ aorticAif, evaluation, kernel, timestepS }) {
+  const arterial = applyTransferKernel(aorticAif, kernel, timestepS);
+  if (!kernel.dualInput) return { points: arterial, arterial, portal: null, dualInput: null };
+  // The repository's liver plan is explicit: arterial and portal components are
+  // independently delayed/dispersed and combined at the ROI average. No new
+  // compartment or solver is invented here.
+  const portalKernel = {
+    delayS: kernel.delayS + kernel.dualInput.portalDelayS,
+    dispersionS: kernel.dispersionS + kernel.dualInput.portalDispersionS,
+    attenuation: kernel.attenuation * kernel.dualInput.portalAttenuation
+  };
+  const portal = applyTransferKernel(aorticAif, portalKernel, timestepS);
+  const points = arterial.map((point, index) => ({
+    tS: point.tS,
+    arterialMgMl: point.mgIml,
+    portalMgMl: portal[index].mgIml,
+    mgIml: kernel.dualInput.arterialWeight * point.mgIml + kernel.dualInput.portalWeight * portal[index].mgIml
+  }));
+  return { points, arterial, portal, dualInput: kernel.dualInput, evaluation };
+}
+
+function peakIndexBy(points, key) {
+  let best = 0;
+  for (let index = 1; index < points.length; index += 1) if (points[index][key] > points[best][key]) best = index;
+  return best;
+}
+
 function buildPhasePlan(input, contrastProps) {
   const contrastPhase = {
     kind: "contrast", volumeMl: input.contrastVolumeMl, requestedRateMlS: input.rateMlS,
@@ -258,13 +315,18 @@ function buildPhasePlan(input, contrastProps) {
 }
 
 /**
- * Contrast volume is stepped in 5 mL increments (the operator's dosing rule).
+ * Contrast volume is stepped in 1 mL increments (the operator's dosing rule).
  * The UI slider and the inverse-optimizer grid both honor it; this helper is the
  * single definition the input boundary validates against.
  */
-export const CONTRAST_VOLUME_STEP_ML = 5;
+export const CONTRAST_VOLUME_STEP_ML = 1;
+export const CONTRAST_VOLUME_MIN_ML = 20;
+export const CONTRAST_VOLUME_MAX_ML = 90;
 export function isContrastVolumeStep(volumeMl) {
-  return Number.isFinite(volumeMl) && Number.isInteger(volumeMl / CONTRAST_VOLUME_STEP_ML);
+  return Number.isFinite(volumeMl)
+    && volumeMl >= CONTRAST_VOLUME_MIN_ML
+    && volumeMl <= CONTRAST_VOLUME_MAX_ML
+    && Number.isInteger(volumeMl / CONTRAST_VOLUME_STEP_ML);
 }
 
 export function createDefaultInput() {
@@ -278,11 +340,15 @@ export function createDefaultInput() {
 
 export function simulate(input = createDefaultInput()) {
   const p = { ...createDefaultInput(), ...input, patient: { ...createDefaultInput().patient, ...(input.patient ?? {}) } };
+  if (!(Number.isFinite(p.contrastVolumeMl) && Number.isInteger(p.contrastVolumeMl / CONTRAST_VOLUME_STEP_ML))) {
+    throw new Error(`contrastVolumeMl must be an integer ${CONTRAST_VOLUME_STEP_ML} mL step`);
+  }
   p.catheter = input.catheter ?? CATHETERS["20G"];
   p.extension = input.extension ?? EXTENSION_DEFAULT;
   const contrast = contrastProperties(p.agentId, p.temperatureC);
   const imaging = getImagingCondition(p.imagingId);
   const evaluation = getEvaluationCondition(p.evaluationId ?? p.scenario);
+  const targetKernel = getEvaluationKernel(evaluation.id);
 
   const coLMin = estimateCoLMin({ ...p.patient });
   const flowMlS = coLMin * 1000 / 60;
@@ -319,13 +385,11 @@ export function simulate(input = createDefaultInput()) {
 
     const aorticMgMl = state.aorticRoot / volumes.aorticRoot;
     const pulmonaryArteryMgMl = state.rightHeart / volumes.rightHeart;
+    // Hold the primary 0D AIF. Target-bed transfer kernels are applied after
+    // the systemic compartments finish, so protocol inverse search remains 0D.
     const roiMgMl = evaluation.target === "pulmonary_artery" ? pulmonaryArteryMgMl : aorticMgMl;
-    // Conditioned conversion via the shared imaging module: C -> HU | ImagingCondition.
-    const attenuation = patientAttenuationFactor({ weightKg: p.patient.weightKg, detectorType: imaging.detectorType });
-    const hu = concentrationToHu(roiMgMl, imaging, { attenuation });
-    const cnrProxy = hu / imaging.noisePenalty;
     points.push({
-      tS: Number(t.toFixed(3)), aorticMgMl, pulmonaryArteryMgMl, roiMgMl, hu, cnrProxy,
+      tS: Number(t.toFixed(3)), aorticMgMl, pulmonaryArteryMgMl, roiMgMl,
       rightHeartMassMg: state.rightHeart, pulmonaryMassMg: state.pulmonary,
       leftHeartMassMg: state.leftHeart, aorticRootMassMg: state.aorticRoot,
       injectedFluid: active?.kind ?? "blood", mixtureViscosityMpaS: active?.viscosityMpaS ?? BLOOD_VISCOSITY_MPA_S,
@@ -333,35 +397,49 @@ export function simulate(input = createDefaultInput()) {
     });
   }
 
-  const huSeries = points.map((point) => point.hu);
-  const peakHu = Math.max(...huSeries);
-  const peakIndex = huSeries.indexOf(peakHu);
+  const primaryAif = points.map((point) => ({ tS: point.tS, mgIml: evaluation.target === "pulmonary_artery" ? point.pulmonaryArteryMgMl : point.aorticMgMl }));
+  if (targetKernel.status === "blocked_missing_dual_input_plan") throw new Error(targetKernel.missingPlan);
+  const target = resolveTargetCurve({ aorticAif: primaryAif, evaluation, kernel: targetKernel, timestepS: dt });
+  const attenuation = patientAttenuationFactor({ weightKg: p.patient.weightKg, detectorType: imaging.detectorType });
+  const completedPoints = points.map((point, index) => {
+    const targetPoint = target.points[index];
+    const roiMgMl = targetPoint.mgIml;
+    const hu = concentrationToHu(roiMgMl, imaging, { attenuation });
+    return { ...point, roiMgMl, hu, cnrProxy: hu / imaging.noisePenalty, arterialRoiMgMl: targetPoint.arterialMgMl, portalRoiMgMl: targetPoint.portalMgMl };
+  });
+  const peakIndex = peakIndexBy(completedPoints, "hu");
+  const peakHu = completedPoints[peakIndex].hu;
   const threshold = evaluation.targetHu;
-  const timeAboveTargetS = points.filter((point) => point.hu >= threshold).length * dt;
-  const cnrSatisfiesSoftConstraint = points[peakIndex].cnrProxy >= imaging.cnrReferenceMin;
+  const timeAboveTargetS = completedPoints.filter((point) => point.hu >= threshold).length * dt;
+  const cnrSatisfiesSoftConstraint = completedPoints[peakIndex].cnrProxy >= imaging.cnrReferenceMin;
   return {
     metadata: {
       researchOnly: true, model: "four_compartment_0d", scenario: p.scenario,
       coSource: p.patient.coSource, cbvBasis: p.patient.cbvBasis,
-      imaging, evaluation, contrast: { id: contrast.agent.id, name: contrast.agent.name, region: contrast.agent.region, temperatureC: p.temperatureC },
+      imaging, evaluation, targetKernel, bifurcationCalibration: bifurcationCalibrationStatus(targetKernel),
+      dualInput: target.dualInput,
+      contrast: { id: contrast.agent.id, name: contrast.agent.name, region: contrast.agent.region, temperatureC: p.temperatureC },
       contrastIsVariableProperty: true
     },
-    input: p, coLMin, centralBloodVolumeMl: cbvMl, phasePlan, volumes, points,
+    input: p, coLMin, centralBloodVolumeMl: cbvMl, phasePlan, volumes, points: completedPoints,
     metrics: {
-      peakHu, peakTimeS: points[peakIndex].tS, peakRoiMgMl: points[peakIndex].roiMgMl,
+      peakHu, peakTimeS: completedPoints[peakIndex].tS, peakRoiMgMl: completedPoints[peakIndex].roiMgMl,
       timeAboveTargetS, targetHu: threshold, totalIodineG: p.contrastVolumeMl * contrast.iodineMgMl / 1000,
       totalInjectionS, effectiveContrastRateMlS: phasePlan[0].effectiveFlowMlS,
       effectiveSalineRateMlS: phasePlan[1].effectiveFlowMlS, contrastPressure: phasePlan[0].pressure,
-      salinePressure: phasePlan[1].pressure, cnrProxyAtPeak: points[peakIndex].cnrProxy,
-      cnrSatisfiesSoftConstraint
+      salinePressure: phasePlan[1].pressure, cnrProxyAtPeak: completedPoints[peakIndex].cnrProxy,
+      cnrSatisfiesSoftConstraint,
+      arterialPeakMgIml: target.arterial ? target.arterial[peakIndex].mgIml : null,
+      portalPeakMgIml: target.portal ? target.portal[peakIndex].mgIml : null
     }
   };
 }
 
 export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90 } = {}) {
   const candidates = [];
+  const upperContrastVolumeMl = Math.min(CONTRAST_VOLUME_MAX_ML, maxContrastVolumeMl);
   for (const rateMlS of [3, 3.5, 4, 4.5, 5, 5.5, 6]) {
-    for (let contrastVolumeMl = 30; contrastVolumeMl <= maxContrastVolumeMl; contrastVolumeMl += 5) {
+    for (let contrastVolumeMl = CONTRAST_VOLUME_MIN_ML; contrastVolumeMl <= upperContrastVolumeMl; contrastVolumeMl += CONTRAST_VOLUME_STEP_ML) {
       const result = simulate({ ...baseInput, rateMlS, contrastVolumeMl, durationS: 70 });
       const metrics = result.metrics;
       const pressureOk = metrics.contrastPressure.totalPsi <= PRESSURE_LIMIT_PSI + 1e-5;

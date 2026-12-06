@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   ANATOMY_WINDOWS, assessImageQuality, estimateNoiseHu, rankImagingConditions
 } from "../shared/image-quality.mjs";
-import { CONTRAST_VOLUME_STEP_ML, createDefaultInput, isContrastVolumeStep, simulate } from "../shared/zero-d.mjs";
+import { CONTRAST_VOLUME_STEP_ML, createDefaultInput, isContrastVolumeStep, optimizeProtocol, simulate } from "../shared/zero-d.mjs";
 import { IMAGING_CONDITIONS } from "../shared/imaging.mjs";
 
 test("noise: low-kVp EID-CT carries more estimated noise than the 120 kVp reference", () => {
@@ -47,17 +47,21 @@ test("ranking: every registered condition is scored and suitable ones rank above
   for (const row of rows) assert.ok(Number.isFinite(row.noiseHu) && Number.isFinite(row.cnr));
 });
 
-test("dose: contrast volume steps in 5 mL increments and the engine honors the rule", () => {
-  assert.equal(CONTRAST_VOLUME_STEP_ML, 5);
-  for (const volume of [20, 25, 60, 90]) assert.equal(isContrastVolumeStep(volume), true, `${volume} must be a valid step`);
-  for (const volume of [21, 63, 97.5]) assert.equal(isContrastVolumeStep(volume), false, `${volume} must be rejected`);
+test("dose: contrast volume steps in 1 mL increments and the engine honors the rule", () => {
+  assert.equal(CONTRAST_VOLUME_STEP_ML, 1);
+  for (const volume of [20, 25, 60, 61, 90]) assert.equal(isContrastVolumeStep(volume), true, `${volume} must be a valid step`);
+  for (const volume of [21.5, 63.25, 97.5]) assert.equal(isContrastVolumeStep(volume), false, `${volume} must be rejected`);
   const result = simulate({ ...createDefaultInput(), contrastVolumeMl: 65 });
   assert.equal(result.input.contrastVolumeMl, 65);
+  assert.throws(() => simulate({ ...createDefaultInput(), contrastVolumeMl: 21.5 }), /contrastVolumeMl must be an integer/);
+  assert.equal(isContrastVolumeStep(91), false, "the UI and inverse-search dose boundary must stop at 90 mL");
 });
 
-test("dose: the default protocol and the inverse grid both sit on the 5 mL ladder", () => {
+test("dose: the default protocol and the inverse grid both sit on the 1 mL ladder", () => {
   assert.equal(isContrastVolumeStep(createDefaultInput().contrastVolumeMl), true);
   // The inverse optimizer must not propose an off-ladder volume.
+  const proposal = optimizeProtocol({ ...createDefaultInput(), scenario: "ccta", evaluationId: "ccta" }, { targetHu: 350, minimumPlatformS: 4 });
+  assert.ok(isContrastVolumeStep(proposal.result.input.contrastVolumeMl), "the inverse grid must land on the 1 mL ladder");
   const results = rankImagingConditions({ peakRoiMgMl: 2.5, evaluationId: "ctpa", weightKg: 85 });
   assert.ok(results.length > 0);
 });

@@ -21,9 +21,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-      - name: Require the runner browser
+      - name: Install pinned Chrome for Testing
         run: |
-          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          root="$RUNNER_TEMP/flow-chrome"
+          mkdir -p "$root"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            https://storage.googleapis.com/chrome-for-testing-public/145.0.7632.6/linux64/chrome-headless-shell-linux64.zip \
+            --output "$root/chrome.zip"
+          printf '%s  %s\n' 2536e97d8f410df0394b3e7c4252e88ce9f239f04f3af4e247a26caf45baf49e "$root/chrome.zip" | sha256sum --check
+          unzip -q "$root/chrome.zip" -d "$root"
+          chrome="$root/chrome-headless-shell-linux64/chrome-headless-shell"
           "$chrome" --version
           echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
       - name: Exercise simulation, browser UI and export

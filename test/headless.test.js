@@ -60,29 +60,37 @@ async function waitForDebugger(port, deadlineMs = 20000) {
 function connectCdp(wsUrl) {
   const socket = new WebSocket(wsUrl);
   const pending = new Map();
-  const events = new Map();
   let nextId = 1;
-  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error("Could not open Chrome CDP WebSocket")); });
   socket.onmessage = (message) => {
     const data = JSON.parse(message.data);
     if (data.id && pending.has(data.id)) {
       const { resolve, reject } = pending.get(data.id); pending.delete(data.id);
       data.error ? reject(new Error(data.error.message)) : resolve(data.result);
-    } else if (data.method && events.has(data.method)) {
-      events.get(data.method)(); events.delete(data.method);
     }
   };
+  socket.onclose = () => {
+    for (const { reject, timer, method } of pending.values()) {
+      clearTimeout(timer);
+      reject(new Error(`Chrome disconnected during ${method}`));
+    }
+    pending.clear();
+  };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = nextId++; pending.set(id, { resolve, reject });
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`Chrome CDP timed out: ${method}`));
+    }, 15000);
+    pending.set(id, { resolve, reject, timer, method });
     socket.send(JSON.stringify({ id, method, params }));
   });
-  const once = (method) => new Promise((resolve) => events.set(method, resolve));
   const evaluate = async (expression) => {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
     return result.result.value;
   };
-  return { ready, send, once, evaluate, close: () => socket.close() };
+  return { ready, send, evaluate, close: () => socket.close() };
 }
 
 test("browser E2E: bilingual navigation, simulation input and saved evidence CSV", { timeout: 90000 }, async (t) => {
@@ -110,9 +118,19 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
     await cdp.ready;
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
-    const loaded = cdp.once("Page.loadEventFired");
-    await cdp.send("Page.navigate", { url: appUrl });
-    await loaded;
+    // Poll the loaded document, avoiding a race with Chrome's initial target load.
+    const nav = await cdp.send("Page.navigate", { url: appUrl });
+    assert.ok(!nav.errorText, nav.errorText);
+    let loaded = false;
+    for (let i = 0; i < 100 && !loaded; i += 1) {
+      await sleep(100);
+      try {
+        loaded = await cdp.evaluate(`location.href === ${JSON.stringify(appUrl)} && document.readyState === 'complete' && Boolean(globalThis.__flowline)`);
+      } catch (error) {
+        if (!/context|navigat/i.test(error.message)) throw error;
+      }
+    }
+    assert.ok(loaded, "sandbox document did not load and initialize");
 
     // The page must render offline from vendored WOFF2 assets: no Google Fonts
     // request is permitted after a clean navigation, and the browser must load

@@ -10,6 +10,7 @@
     "test:differential": "node --test test/differential.test.js",
     "test:i18n": "node --test test/i18n.test.js",
     "test:ui": "node --test test/ui-cards.test.js test/banner-ui.test.js test/rheology-field.test.js",
+    "test:fonts": "node --test test/font-vendoring.test.js",
     "test:headless": "node --test test/headless.test.js",
     "test:p1": "node --test test/p1-imaging.test.js test/p1-property.test.js test/p1-differential.test.js",
     "test:p2": "node --test test/p2-mesh-quality.test.js test/p2-stl-cleaning.test.js test/p2-variable-property.test.js test/p2-pulsatile.test.js test/p2-nozzle.test.js test/p2-bodydonor.test.js test/p2-differential.test.js test/p2-pipeline.test.js test/four-d-flow-anchors.test.js",
@@ -22,7 +23,7 @@
     "cfd:run": "mkdir -p .pi/workspace/p5/openfoam-out && docker run --rm --platform linux/arm64 -v \"$PWD/.pi/workspace/p5/openfoam-out:/work/out\" flowline-cfd:p5",
     "cfd:run:repeat": "mkdir -p .pi/workspace/p5/openfoam-out-repeat && docker run --rm --platform linux/arm64 -v \"$PWD/.pi/workspace/p5/openfoam-out-repeat:/work/out\" flowline-cfd:p5",
     "cfd:bifurcation:prepare": "node scripts/run-bifurcation-case.mjs",
-    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:ui && npm run test:p1 && npm run test:p2 && npm run test:p3 && npm run test:p4 && npm run test:p5 && npm run test:p6 && npm run test:p7 && npm run test:headless && npm run smoke",
+    "verify": "npm run test && npm run test:property && npm run test:differential && npm run test:i18n && npm run test:ui && npm run test:fonts && npm run test:p1 && npm run test:p2 && npm run test:p3 && npm run test:p4 && npm run test:p5 && npm run test:p6 && npm run test:p7 && npm run test:headless && npm run smoke",
     "smoke": "node scripts/smoke.mjs",
     "serve": "node scripts/serve.mjs"
   },

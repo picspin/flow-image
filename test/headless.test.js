@@ -112,6 +112,16 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     await cdp.send("Page.navigate", { url: appUrl });
     await loaded;
 
+    // The page must render offline from vendored WOFF2 assets: no Google Fonts
+    // request is permitted after a clean navigation, and the browser must load
+    // local font resources from this app's static server.
+    await new Promise((r) => setTimeout(r, 120));
+    const fontResources = await cdp.evaluate("performance.getEntriesByType('resource').map((entry) => entry.name).filter((url) => /fonts\\.(?:googleapis|gstatic)\\.com/i.test(url))");
+    assert.deepEqual(fontResources, [], `no Google Fonts request is allowed: ${fontResources.join(", ")}`);
+    const fontFaces = await cdp.evaluate("document.fonts.ready.then(() => [...document.fonts].filter((face) => ['DM Sans', 'IBM Plex Mono'].includes(face.family.replaceAll('\\\"', '') )).map((face) => ({ family: face.family, status: face.status, weight: face.weight })))");
+    assert.ok(fontFaces.some((face) => face.family.includes("DM Sans") && face.status === "loaded"), "vendored DM Sans must load offline");
+    assert.ok(fontFaces.some((face) => face.family.includes("IBM Plex Mono") && face.status === "loaded"), "vendored IBM Plex Mono must load offline");
+
     // Wait for the module to finish wiring the UI.
     let ready = false;
     for (let i = 0; i < 60 && !ready; i += 1) {

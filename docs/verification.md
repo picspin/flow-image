@@ -11,6 +11,16 @@ Following a second visual review, the banner now ports the shader and geometry m
 - **Bounded presentation and fallback:** the field is confined to the banner, uses a capped DPR, pauses off-screen, renders one static frame under reduced motion, and leaves the semantic CSS banner intact when WebGL or the local dynamic import is unavailable. It uses the vendored Three.js v0.160.0 module only; there is no runtime CDN fetch and no calculation-state access.
 - **Screenshots:** the existing live-WebGL wireframe captures are `docs/banner-web-zh.png` and `docs/banner-web-en.png`; recapture remains pending because this session's browser bridge could not attach to the already-running profile.
 
+## Local font vendoring — offline Flow-Image typography
+
+Flow-Image no longer has a runtime Google Fonts dependency. The exact CSS request formerly imported by `web/styles.css` is fully self-hosted under `web/vendor/fonts/`: DM Sans optical-size **9–40** at weights **400, 500, 600, 700**, and IBM Plex Mono at weights **400, 500**. All 14 WOFF2 Unicode-subset assets emitted for that request are committed, including the Latin, Latin Extended, Cyrillic, Vietnamese, and symbols subsets the browser selects with `unicode-range`.
+
+- **No token or fallback change:** the existing `--sans` token remains `"DM Sans", "PingFang SC", "Microsoft YaHei", sans-serif`; `--mono` remains `"IBM Plex Mono", "SFMono-Regular", Consolas, monospace`. Each `@font-face` uses those same family names, normal style, the exact requested weights, `font-display: swap`, and local relative URLs. The visual type stack therefore stays unchanged while the network dependency disappears.
+- **Red-first tests:** `test/font-vendoring.test.js` was added before the local assets and face declarations. It first failed on the former `@import`, missing local family/weight declarations, and missing WOFF2 assets. The isolated `npm run test:fonts` gate now asserts no `fonts.googleapis.com` or `fonts.gstatic.com` reference in the app stylesheet, no stylesheet `@import`, all requested family/weight declarations, unchanged font tokens, every declared local WOFF2 file, and its WOFF2 signature.
+- **Offline browser check:** `test/headless.test.js` waits for `document.fonts.ready`, requires loaded local DM Sans and IBM Plex Mono faces, and fails if the clean navigation's resource timing contains a Google Fonts URL. The local static server serves the vendored files, so this proves the page renders with the vendored fonts rather than a cached CDN response.
+- **Scope note:** the historical standalone design artifact `xie-liu-dong-li-xue-sha-he-she-ji-fang-an.html` is not part of the Flow-Image application path. The app itself (`web/`, `shared/`, scripts, and tests) contains no Google Fonts host reference.
+- **Verification:** `npm run verify` green twice; frozen P1/P2 baselines remain **513.3026 / 741.0932 HU**. Fresh Chinese capture: `docs/fonts-vendored-zh.png`.
+
 ## Flow banner, current-scenario copy, and flat card navigation
 
 This focused UI pass adds a lightweight interactive Flow-Image masthead without changing the calculation engine, then brings the copy and navigation treatment into line with the current scenarios. It started red-first with `test/banner-ui.test.js`: the absent local Three.js module, banner mount point, current-scenario scope copy, phase-label-free 3D copy, and sharp-cornered card navigation each produced a failing assertion before implementation.
@@ -64,6 +74,7 @@ The checks are deliberately separated so a UI failure cannot disguise a physics 
 | Property | `npm run test:property` | fourth-power scaling, pressure ceiling, nonnegative state |
 | Differential | `npm run test:differential` | generic clamp vs closed-form laminar clamp; saline turbulent branch |
 | i18n dictionary | `npm run test:i18n` | locale completeness, missing-key gate, interpolation |
+| Self-hosted app fonts | `npm run test:fonts` | no Google Fonts URL in the app stylesheet, exact DM Sans / IBM Plex Mono family-and-weight contract, checked-in local WOFF2 assets |
 | P1 imaging/coupling | `npm run test:p1` | virtual-HU contract, local-mixing + surrogate seam, differential vs 0D-only, transport properties |
 | P2 cleaning/variable-property/pulsatile | `npm run test:p2` | mesh-quality receipt (contract C), STL cleaning pipeline, dirty-STL regression, variable-property transport, stratification, pulsatile differential, nozzle anchor, BodyDonor contract, P2 pipeline |
 | P3 surrogate/inverse/calibration | `npm run test:p3` | 0D regression surrogate (TEC peak ≤10%, inference <100 ms), inverse optimization (inner search + outer 0D recheck), Test Bolus calibration, FNO + residual U-Net 3D field surrogate, discrete OEM acquisition protocols, P3 pipeline |
@@ -386,6 +397,7 @@ Update the applicable gate(s) when a diff changes any of the following:
 - `shared/injection-safety.mjs` → `test/p7-injection-safety.test.js`; the indicators stay `advisory` and `isDiagnosis: false`, the BD Venflon 325 psi device rating and the engine 300 psi cutoff stay **both recorded and unreconciled**, and the inverse must never prefer a high-risk candidate when a safe one meets the target.
 - `shared/home-metrics.mjs` / the home sidebar → `test/p7-home-metrics.test.js` and the headless metric block; the registry order must hold, SNR is the raw computed `cnr`, injection safety reports the advisory `riskLevel`, and a missing assessment degrades to `null` rather than throwing.
 - Any new or changed user-visible string → add the key to **both** locales in `shared/i18n.mjs`; the missing-key gate fails on a one-sided key, and the headless gate fails on an untranslated `[data-i18n]` node.
+- `web/styles.css` / application typography → `npm run test:fonts` plus `npm run test:headless`. Keep the exact DM Sans (optical size 9–40; 400/500/600/700) and IBM Plex Mono (400/500) local-face contract, preserve `--sans` / `--mono` fallbacks, vendor every Unicode subset declared by CSS under `web/vendor/fonts/`, and introduce **no** `fonts.googleapis.com` or `fonts.gstatic.com` request in the Flow-Image app path.
 - Locale toggle / persistence → headless render gate (round trip and `localStorage` assertions).
 - Mini Program adapter → verify import is still from `shared/zero-d.mjs` and `shared/i18n.mjs`, not a forked calculator or dictionary.
 

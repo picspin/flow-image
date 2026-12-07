@@ -69,11 +69,11 @@
 |---|---|---|---|---|---|---|
 | 200 | 3.3 | 2.0 | 待核实 | 比重 @37°C = 1.227 | 413 | 待核实 |
 | 250 | 5.1 | 3.0 | 待核实 | 比重 @37°C = 1.281 | 524 | 待核实 |
-| **300** | **8.8** | **4.7** | 待核实 | 比重 @37°C = **1.339** | **616** | 待核实 |
-| **370** | **20.9** | **9.4** | 待核实 | 比重 @37°C = **1.405** | **796** | 待核实 |
+| **300** | **8.8** | **4.7** | **1.335** | **1.328**（美版比重 @37°C = 1.339） | **616** | ≈**440**（推导估算 ±5% 非厂家实测） |
+| **370** | **20.9** | **9.4** | **1.415** | **1.405**（美版比重 @37°C = 1.405） | **796** | ≈**516**（推导估算 ±5% 非厂家实测） |
 
-- 来源：Bracco Isovue FDA Prescribing Information（DailyMed Table 5，2024-12 修订；另 FDA label NDA 020327）。
-- 备注：FDA 表只给比重 @37°C 与渗透浓度，未给密度与渗透压，两列记待核实。
+- 来源：Iopamiro EU SmPC（2023-03 修订 Israel MoH 镜像）§3 理化表给 300/370 档密度 @20°C 与 @37°C：https://mohpublic.z6.web.core.windows.net/IsraelDrugs/Rishum01_8_175282023.pdf 。Bracco Isovue FDA Prescribing Information（DailyMed Table 5，2024-12 修订；另 FDA label NDA 020327）给比重 @37°C 与渗透浓度。
+- 备注：EU 密度为主值。300 档 EU 密度 @37°C 1.328 与美版比重 @37°C 1.339 是不同量，均保留且不互换（见 D9）；370 档两者数值同为 1.405。渗透压 ≈440/516 是按附录的含水量方法由渗透浓度推导的估算值（±5%），不是厂家实测值；不得以 SmPC 的 atm 列作 van't Hoff 换算。
 
 ## 4. Iodixanol — Visipaque 威视派克（GE HealthCare）
 
@@ -94,12 +94,12 @@
 | 浓度 mg I/mL | 黏度 20°C (mPa·s) | 黏度 37°C (mPa·s) | 密度 20°C (g/mL) | 密度 37°C (g/mL) | 渗透浓度 (mOsm/kg) | 渗透压 (mOsm/L) |
 |---|---|---|---|---|---|---|
 | 240 | 待核实 | 3.0 | 待核实 | 比重 @37°C = 1.281 | 502 | 待核实 |
-| **300** | 待核实（仅有 25°C 值 8.2，见备注） | **5.5** | 待核实 | 比重 @37°C = **1.352** | **651** | 待核实 |
-| **320** | 待核实（仅有 25°C 值 9.9，见备注） | **5.8** | 待核实 | 比重 @37°C = **1.371** | **702** | 待核实 |
-| **350** | 待核实（仅有 25°C 值 14.3，见备注） | **9.0** | 待核实 | 比重 @37°C = **1.405** | **792** | 待核实 |
+| **300** | 待核实（仅有 25°C 值 8.2，见备注） | **5.5** | 待核实 | 比重 @37°C = **1.352** | **645**（美版 651） | 待核实 |
+| **320** | 待核实（仅有 25°C 值 9.9，见备注） | **5.8** | 待核实 | 比重 @37°C = **1.371** | **700**（美版 702） | 待核实 |
+| **350** | 待核实（仅有 25°C 值 14.3，见备注） | **9.0** | 待核实 | 比重 @37°C = **1.405** | **780**（美版 792） | 待核实 |
 
-- 来源：Guerbet Optiray FDA Prescribing Information（DailyMed，2023-02 修订；FDA label Ref ID 4940525）。
-- 备注：**FDA 说明书的黏度温度点是 25°C 不是 20°C**（300/320/350 档 25°C 值分别为 8.2 / 9.9 / 14.3 mPa·s）。20°C 黏度、密度 @20°C、渗透压三列记待核实，须从 Guerbet 欧洲 SmPC 或厂家参数表补查，不得把 25°C 值当 20°C 用。
+- 来源：Guerbet Optiray EU SmPC（300/320/350，§2 理化表，渗透浓度主值 645/700/780）：https://docetp.mpa.se/LMF/Optiray%20300%20mg%20I%20per%20ml%20solution%20for%20injection%20or%20infusion%2C%20multidose%20container%20ENG%20SmPC_09001bee82ef2cdb.pdf 。Guerbet Optiray FDA Prescribing Information（DailyMed，2023-02 修订；FDA label Ref ID 4940525）作美国值交叉核对。
+- 备注：EU SmPC 渗透浓度为主值 美版数值保留在括号中。**FDA 说明书的黏度温度点是 25°C 不是 20°C**（300/320/350 档 25°C 值分别为 8.2 / 9.9 / 14.3 mPa·s）。20°C 黏度、密度 @20°C、渗透压三列记待核实，须从 Guerbet 欧洲 SmPC 或厂家参数表补查，不得把 25°C 值当 20°C 用。
 
 ## 6. Iomeprol — Iomeron 碘美普尔（Bracco）
 
@@ -110,12 +110,12 @@
 | 150 | 2.0 ± 0.2 | 1.4 ± 0.1 | 待核实 | 待核实 | 301 ± 14 | 待核实 |
 | 200 | 3.1 ± 0.2 | 2.0 ± 0.2 | 待核实 | 待核实 | 362 ± 17 | 待核实 |
 | 250 | 4.9 ± 0.4 | 2.9 ± 0.3 | 待核实 | 待核实 | 435 ± 20 | 待核实 |
-| **300** | **8.1 ± 0.7** | **4.5 ± 0.4** | 待核实 | 待核实 | **521 ± 24** | 待核实 |
-| **350** | **14.5 ± 1.1** | **7.5 ± 0.6** | 待核实 | 待核实 | **618 ± 29** | 待核实 |
-| **400** | **27.5 ± 2.3** | **12.6 ± 1.1** | 待核实 | 待核实 | **726 ± 34** | 待核实 |
+| **300** | **8.1 ± 0.7** | **4.5 ± 0.4** | **1.334**（美版 d20/4） | 待核实 | **521 ± 24** | 待核实 |
+| **350** | **14.5 ± 1.1** | **7.5 ± 0.6** | **1.390**（美版 d20/4） | 待核实 | **618 ± 29** | 待核实 |
+| **400** | **27.5 ± 2.3** | **12.6 ± 1.1** | **1.446**（美版 d20/4） | 待核实 | **726 ± 34** | 待核实 |
 
-- 来源：Bracco Iomeron SmPC（Core SPC，2023-11 修订；Bracco 官网 Swissmedic SPC）。
-- 备注：SmPC 给的是均值 ±95% 置信区间（x ± s·t95），已按此记录；SmPC 不列密度与渗透压，两列全部待核实，须从 Bracco 厂家参数表补查。
+- 来源：Bracco Iomeron SmPC（Core SPC，2023-11 修订；Bracco 官网 Swissmedic SPC）。密度 @20°C 来自 FDA IOMERVU (iomeprol) Prescribing Information（2024-11，NDA 216017）§11 Table 6：https://www.accessdata.fda.gov/drugsatfda_docs/label/2024/216017s000,216017s000lbl.pdf 。
+- 备注：SmPC 给的是均值 ±95% 置信区间（x ± s·t95），已按此记录。EU SmPC 不列密度；300/350/400 档的密度 @20°C 是美版独有的 d20/4 值，按目录惯例明确记为美国标签值。厂家文件未给密度 @37°C，不插值且仍记待核实；渗透压也仍待核实。
 
 ## 7. Iobitridol — Xenetix（Guerbet）
 
@@ -150,11 +150,12 @@ MR 钆剂没有碘含量，浓度单位是 mmol/mL；黏度、密度、渗透压
 | 药（商品名） | 浓度 | 黏度 20°C (mPa·s) | 黏度 37°C (mPa·s) | 密度 (g/mL) | 渗透浓度 @37°C (mOsm/kg) | 渗透压 @37°C (mOsm/L) | 备注 |
 |---|---|---|---|---|---|---|---|
 | Gadobutrol（Gadovist 欧洲 / Gadavist 美国，Bayer） | 1.0 mmol/mL（604.72 mg/mL，含 Gd 157.25 mg/mL） | 待核实 | **4.96** | 1.30 @37°C | **1603** | **1117** | 大环非离子；20°C 黏度说明书未列 |
-| Gadoterate（Dotarem，Guerbet） | 0.5 mmol/mL（376.9 mg gadoterate meglumine/mL） | **3.4**（美版；欧版 3.2） | **2.4**（美版；欧版 2.0） | 1.1753 @20°C | **1350** | 待核实 | 大环离子型；美/欧版黏度有差异 |
-| Gadopentetate（Magnevist，Bayer） | 0.5 mmol/mL（469.01 mg/mL） | **4.9** | **2.9** | 1.195 @25°C | **1960** | 待核实 | 线性离子型；密度温度点为 25°C |
+| Gadoterate（Dotarem，Guerbet） | 0.5 mmol/mL（376.9 mg gadoterate meglumine/mL） | **3.4**（美版；欧版 3.2） | **2.4**（美版；欧版 2.0） | 1.1753 @20°C | **1350** | ≈**1077**（推导估算 ±5% 非厂家实测） | 大环离子型；美/欧版黏度有差异 |
+| Gadopentetate（Magnevist，Bayer） | 0.5 mmol/mL（469.01 mg/mL） | **4.9** | **2.9** | 1.195 @25°C | **1960** | **1440**（UK SmPC @37°C） | 线性离子型；UK SmPC 同表密度为 1.210 @20°C / 1.195 @37°C 不与 25°C 点混用 |
 | Gadoxetate（Primovist 欧洲 / Eovist 美国，Bayer） | 0.25 mmol/mL（181.43 mg/mL） | 待核实 | **1.19** | 1.0881 @37°C | **688** | 待核实 | 线性离子型，肝细胞特异（Gd-EOB-DTPA）；0D 肝脏隔室后续才用 |
 
-- 来源：Gadobutrol — Bayer Gadavist FDA PI（DailyMed，2025-03）/ Gadovist SmPC（HPRA，2025-11）；Gadoterate — Guerbet Dotarem FDA PI（DailyMed，2025-03）/ Dotarem SmPC（EU）；Gadopentetate — Bayer Magnevist FDA label（FDA，2010）；Gadoxetate — Bayer Primovist SmPC（HPRA，2026-03）/ Eovist FDA label（2025-03）。
+- 来源：Gadobutrol — Bayer Gadavist FDA PI（DailyMed，2025-03）/ Gadovist SmPC（HPRA，2025-11）；Gadoterate — Guerbet Dotarem FDA PI（DailyMed，2025-03）/ Dotarem SmPC（EU）；Gadopentetate — Bayer Magnevist UK SmPC（理化表 @37°C 渗透压 1440）：https://imedi.co.uk/magnevist-injection?doc=2 及 FDA label（FDA，2010）；Gadoxetate — Bayer Primovist SmPC（HPRA，2026-03）/ Eovist FDA label（2025-03）。
+- 推导估算规则：只在有已说明的方法时填写。渗透压（mOsm/L）≈渗透浓度（mOsm/kg H₂O）×每升溶液含水 kg 数 含水 kg/L≈（密度×1000−溶质 mg/mL）/1000。该方法对两个已知厂家渗透压低估 2.6–4.0% 因此 Dotarem 与 Isovue 的推导值均标 ±5% 且绝不作为厂家实测值。SmPC 的 atm 列不得以 van't Hoff π/RT 换算 因为该式给出的是渗透浓度而不是渗透压。
 
 ---
 
@@ -170,18 +171,20 @@ MR 钆剂没有碘含量，浓度单位是 mmol/mL；黏度、密度、渗透压
 | D6 | Hexabrix | 综述表（Insights into Imaging 2013）写 7.5 @20°C / 2.2 @37°C，与 FDA 说明书 15.7 / 7.5 冲突 | 以 FDA 说明书为准，综述值禁用 |
 | D7 | Xenetix 350 | 个别二手表把 37°C 黏度写成 11.4，SmPC 为 10.0 | 以 SmPC 为准 |
 | D8 | Optiray | FDA 说明书黏度温度点为 25°C，不是 20°C | 20°C 格记待核实，25°C 值只放备注 |
+| D9 | Isovue 300 | EU Iopamiro SmPC 密度 @37°C 1.328 g/mL vs US Isovue label 比重 @37°C 1.339 | 不同量不换算不覆盖；正文以 EU 密度为主值 美版比重作为标签替代输入并列记录 |
+| D10 | Optiray 320 / 350 | Guerbet 宣传册 *OptiRAY — Optimized Safety…*（2018 p.4）把 9.9 / 14.3 标为 20°C 黏度 实为 SmPC/FDA 的 25°C 值 | 宣传册禁用于补 20°C 黏度；20°C 格继续待核实，25°C 值只在备注中保留 |
 
 ## 已核实 / 待核实汇总
 
 统计口径：只计 16 个在档碘剂浓度档（300–400 mg I/mL）；每档 6 个格（黏度 20°C、黏度 37°C、密度 20°C、密度 37°C、渗透浓度、渗透压），共 96 格。
 
-- **已核实：56 格。**其中黏度 37°C 16/16 全齐（0D 体内流动主输入已齐）；黏度 20°C 13/16（缺 Optiray 3 档）；渗透浓度 16/16 全齐；渗透压 5/16；密度 20°C 3/16；密度 37°C 3/16（只给比重的档不计为密度已核实）。
-- **待核实：40 格**，明细如下（按药）：
+- **厂家实测已核实：63 格。**其中黏度 37°C 16/16 全齐（0D 体内流动主输入已齐）；黏度 20°C 13/16（缺 Optiray 3 档）；渗透浓度 16/16 全齐；渗透压厂家实测 5/16；密度 20°C 8/16；密度 37°C 5/16（只给比重的档不计为密度已核实）。另有 Isovue 300/370 的推导渗透压估算值 各标注 ±5% 且不计入厂家实测格数。
+- **待核实：33 格**，明细如下（按药）：
   - Omnipaque：密度 @20°C ×2、密度 @37°C ×2（只有比重 @37°C）= 4 格。
-  - Isovue：密度 @20°C ×2、密度 @37°C ×2（只有比重 @37°C）、渗透压 ×2 = 6 格。
+  - Isovue：渗透压 ×2（当前为推导估算 非厂家实测）= 2 格。
   - Visipaque：渗透压 ×1 = 1 格。
   - Optiray：黏度 @20°C ×3、密度 @20°C ×3、密度 @37°C ×3（只有比重 @37°C）、渗透压 ×3 = 12 格。
-  - Iomeron：密度 @20°C ×3、密度 @37°C ×3、渗透压 ×3 = 9 格。
+  - Iomeron：密度 @37°C ×3、渗透压 ×3 = 6 格。
   - Xenetix：密度 @20°C ×2、密度 @37°C ×2、渗透压 ×2 = 6 格。
   - Hexabrix：密度 @20°C、密度 @37°C = 2 格。
   - Ultravist：0 格待核实（在档 300/370 六格全齐）。
@@ -192,15 +195,15 @@ MR 钆剂没有碘含量，浓度单位是 mmol/mL；黏度、密度、渗透压
 
 1. Bayer — Ultravist SmPC（HPRA，2020-10-14）：https://assets.hpra.ie/products/Human/27909/Licence_PA1410-011-004_14102020105756.pdf ；Ultravist 300 SmPC：https://assets.hpra.ie/products/Human/27907/Licence_PA1410-011-002_14102020105756.pdf ；美国 FDA PI（DailyMed）：https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=df917c3a-59a2-4ed1-8470-8a5394c73325&type=pdf
 2. GE HealthCare — Omnipaque SmPC（EU，2025-02）：https://storepsicrm.blob.core.windows.net/shared/936b6ebd26c3dd1836e5__311-1_53.pdf ；美国 FDA PI（DailyMed，2025-03-17）：https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=442aed6e-6242-4a96-90aa-d988b62d55e8
-3. Bracco — Isovue FDA Prescribing Information（DailyMed，2024-12）：https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=ae8c18c9-3e7d-4515-b980-120025a88fc1&version=18
+3. Bracco — Isovue FDA Prescribing Information（DailyMed，2024-12）：https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=ae8c18c9-3e7d-4515-b980-120025a88fc1&version=18 ；Iopamiro EU SmPC（2023-03 Israel MoH 镜像）：https://mohpublic.z6.web.core.windows.net/IsraelDrugs/Rishum01_8_175282023.pdf
 4. GE HealthCare — Visipaque SmPC（eMC，2026-09-17）：https://www.medicines.org.uk/emc/product/14804/smpc ；美国 FDA PI（DailyMed，2025-08）：https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=e9d87b8c-7695-4c0f-8e81-000dedb5f66d&type=pdf
-5. Guerbet — Optiray FDA Prescribing Information（DailyMed，2023-02）：https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=549d38db-d4ed-4708-8f76-7cdaa157063f&type=pdf
-6. Bracco — Iomeron SmPC（Core SPC，2023-11）：https://mohpublic.z6.web.core.windows.net/IsraelDrugs/Rishum01_11_532388423.pdf ；Bracco 官网 Swissmedic SPC：https://BRACCO.COM/sites/default/files/2022-10/ch-en-2020-08-24-spc-iomeron.pdf
+5. Guerbet — Optiray EU SmPC（300）：https://docetp.mpa.se/LMF/Optiray%20300%20mg%20I%20per%20ml%20solution%20for%20injection%20or%20infusion%2C%20multidose%20container%20ENG%20SmPC_09001bee82ef2cdb.pdf ；FDA Prescribing Information（DailyMed，2023-02）：https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=549d38db-d4ed-4708-8f76-7cdaa157063f&type=pdf
+6. Bracco — Iomeron SmPC（Core SPC，2023-11）：https://mohpublic.z6.web.core.windows.net/IsraelDrugs/Rishum01_11_532388423.pdf ；Bracco 官网 Swissmedic SPC：https://BRACCO.COM/sites/default/files/2022-10/ch-en-2020-08-24-spc-iomeron.pdf ；FDA IOMERVU label（2024-11 NDA 216017）：https://www.accessdata.fda.gov/drugsatfda_docs/label/2024/216017s000,216017s000lbl.pdf
 7. Guerbet — Xenetix SmPC（EU）：https://storepsicrm.blob.core.windows.net/shared/87cca7072e7bfda2875d__204-2_48.pdf
 8. Mallinckrodt / Guerbet — Hexabrix FDA Prescribing Information（2017-03）：https://www.accessdata.fda.gov/drugsatfda_docs/label/2017/018905s025lbl.pdf
 9. Bayer — Gadavist FDA PI（DailyMed，2025-03）：https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=3c5101a0-0c7e-4078-8dc3-a57beb9a0e92&version=24 ；Gadovist SmPC（HPRA，2025-11）：https://assets.hpra.ie/products/Human/27920/Licence_PA1410-018-002_06112025105055.pdf
 10. Guerbet — Dotarem FDA PI（DailyMed，2025-03）：https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=82b83e61-6af8-4225-aa39-8cbf206f65b0&version=16
-11. Bayer — Magnevist FDA label：https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/021037s023lbl.pdf
+11. Bayer — Magnevist UK SmPC：https://imedi.co.uk/magnevist-injection?doc=2 ；FDA label：https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/021037s023lbl.pdf
 12. Bayer — Primovist SmPC（HPRA，2026-03）：https://assets.hpra.ie/products/Human/27926/Licence_PA1410-021-002_23032026110840.pdf
 13. 文献（次选，仅用于交叉核对与冲突登记）：van der Molen AJ et al. Contrast-induced nephropathy: pharmacology, pathophysiology and prevention. Insights Imaging 2013. https://pmc.ncbi.nlm.nih.gov/articles/PMC3846935/ —— 其中 Hexabrix 黏度表值与 FDA 说明书冲突，已按 D6 处理，不采用。
 

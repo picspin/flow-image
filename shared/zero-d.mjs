@@ -76,35 +76,43 @@ export const CONTRAST_AGENTS = Object.freeze({
     osmolalityMosmKg: 290, sourceStatus: "verified"
   },
   isovue_300: {
-    // Added in P7 from the EU/US reference table; the FDA label gives specific
-    // gravity rather than density, so this stays reference-only (density null).
+    // Added in P7; density landed in the 2026-12-06 gapfill from the EU Iopamiro
+    // SmPC (density 1.335 at 20 C / 1.328 at 37 C), so it is now selectable. The
+    // US FDA label gives specific gravity at 37 C (1.339), a different quantity
+    // kept as the labelled substitute input (difference D9), not converted.
     id: "isovue_300", name: "Isovue 300", genericName: "Iopamidol",
-    manufacturer: "Bracco", region: "US FDA label", iodineMgMl: 300,
-    viscosityMpaS: { 20: 8.8, 37: 4.7 }, densityGml: { 20: null, 37: null },
-    specificGravity37: 1.339, osmolalityMosmKg: 616, sourceStatus: "partially_verified"
+    manufacturer: "Bracco", region: "EU Iopamiro SmPC density / US FDA label", iodineMgMl: 300,
+    viscosityMpaS: { 20: 8.8, 37: 4.7 }, densityGml: { 20: 1.335, 37: 1.328 },
+    specificGravity37: 1.339, osmolalityMosmKg: 616, sourceStatus: "verified"
   },
   isovue_370: {
+    // Density from the same EU Iopamiro SmPC (1.415 at 20 C / 1.405 at 37 C); the
+    // US specific gravity at 37 C (1.405) is numerically equal, so no difference
+    // is registered for this concentration.
     id: "isovue_370", name: "Isovue 370", genericName: "Iopamidol",
-    manufacturer: "Bracco", region: "US FDA label", iodineMgMl: 370,
-    viscosityMpaS: { 20: 20.9, 37: 9.4 }, densityGml: { 20: null, 37: null },
-    specificGravity37: 1.405, osmolalityMosmKg: 796, sourceStatus: "partially_verified"
+    manufacturer: "Bracco", region: "EU Iopamiro SmPC density / US FDA label", iodineMgMl: 370,
+    viscosityMpaS: { 20: 20.9, 37: 9.4 }, densityGml: { 20: 1.415, 37: 1.405 },
+    specificGravity37: 1.405, osmolalityMosmKg: 796, sourceStatus: "verified"
   },
   iomeron_300: {
+    // Density at 20 C landed in the 2026-12-06 gapfill from the US FDA IOMERVU
+    // label (d20/4 = 1.334). The EU Core SPC lists no density, so this is a
+    // US-label value by convention, and the 37 C cell stays null.
     id: "iomeron_300", name: "Iomeron 300", genericName: "Iomeprol",
-    manufacturer: "Bracco", region: "EU SmPC (mean +/- 95% CI)", iodineMgMl: 300,
-    viscosityMpaS: { 20: 8.1, 37: 4.5 }, densityGml: { 20: null, 37: null },
+    manufacturer: "Bracco", region: "EU SmPC (mean +/- 95% CI) / US IOMERVU label density", iodineMgMl: 300,
+    viscosityMpaS: { 20: 8.1, 37: 4.5 }, densityGml: { 20: 1.334, 37: null },
     osmolalityMosmKg: 521, sourceStatus: "partially_verified"
   },
   iomeron_350: {
     id: "iomeron_350", name: "Iomeron 350", genericName: "Iomeprol",
-    manufacturer: "Bracco", region: "EU SmPC", iodineMgMl: 350,
-    viscosityMpaS: { 20: 14.5, 37: 7.5 }, densityGml: { 20: null, 37: null },
+    manufacturer: "Bracco", region: "EU SmPC / US IOMERVU label density", iodineMgMl: 350,
+    viscosityMpaS: { 20: 14.5, 37: 7.5 }, densityGml: { 20: 1.390, 37: null },
     osmolalityMosmKg: 618, sourceStatus: "partially_verified"
   },
   iomeron_400: {
     id: "iomeron_400", name: "Iomeron 400", genericName: "Iomeprol",
-    manufacturer: "Bracco", region: "EU SmPC", iodineMgMl: 400,
-    viscosityMpaS: { 20: 27.5, 37: 12.6 }, densityGml: { 20: null, 37: null },
+    manufacturer: "Bracco", region: "EU SmPC / US IOMERVU label density", iodineMgMl: 400,
+    viscosityMpaS: { 20: 27.5, 37: 12.6 }, densityGml: { 20: 1.446, 37: null },
     osmolalityMosmKg: 726, sourceStatus: "partially_verified"
   },
   xenetix_300: {
@@ -120,25 +128,25 @@ export const CONTRAST_AGENTS = Object.freeze({
     osmolalityMosmKg: 915, sourceStatus: "partially_verified"
   },
   optiray_300: {
-    // Added in P7. The US FDA label gives 25 C viscosity and specific gravity,
-    // not density, so these stay reference-only (density null). The 37 C values
-    // are the label's 37 C row; the 20 C cell is left null on purpose.
+    // The EU SmPC is primary for osmolality (645 mOsm/kg); the US FDA label's
+    // 651 mOsm/kg stays registered in contrast-catalog.mjs. Its 25 C viscosity
+    // and 37 C specific gravity do NOT supply missing density cells.
     id: "optiray_300", name: "Optiray 300", genericName: "Ioversol",
-    manufacturer: "Guerbet", region: "US FDA label", iodineMgMl: 300,
+    manufacturer: "Guerbet", region: "EU SmPC osmolality / US FDA label", iodineMgMl: 300,
     viscosityMpaS: { 20: null, 37: 5.5 }, densityGml: { 20: null, 37: null },
-    specificGravity37: 1.352, osmolalityMosmKg: 651, sourceStatus: "partially_verified"
+    specificGravity37: 1.352, osmolalityMosmKg: 645, sourceStatus: "partially_verified"
   },
   optiray_320: {
     id: "optiray_320", name: "Optiray 320", genericName: "Ioversol",
-    manufacturer: "Guerbet", region: "US FDA label", iodineMgMl: 320,
+    manufacturer: "Guerbet", region: "EU SmPC osmolality / US FDA label", iodineMgMl: 320,
     viscosityMpaS: { 20: null, 37: 5.8 }, densityGml: { 20: null, 37: null },
-    specificGravity37: 1.371, osmolalityMosmKg: 702, sourceStatus: "partially_verified"
+    specificGravity37: 1.371, osmolalityMosmKg: 700, sourceStatus: "partially_verified"
   },
   optiray_350: {
     id: "optiray_350", name: "Optiray 350", genericName: "Ioversol",
-    manufacturer: "Guerbet", region: "US FDA label", iodineMgMl: 350,
+    manufacturer: "Guerbet", region: "EU SmPC osmolality / US FDA label", iodineMgMl: 350,
     viscosityMpaS: { 20: null, 37: 9.0 }, densityGml: { 20: null, 37: null },
-    specificGravity37: 1.405, osmolalityMosmKg: 792, sourceStatus: "partially_verified"
+    specificGravity37: 1.405, osmolalityMosmKg: 780, sourceStatus: "partially_verified"
   }
 });
 

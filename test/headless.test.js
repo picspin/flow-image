@@ -40,7 +40,7 @@ const CHROME = process.env.CHROME_BIN ?? [
 ].find(existsSync);
 
 function startStaticServer() {
-  const server = createSandboxServer();
+  const server = createSandboxServer({ pagesDir: process.env.FLOW_PAGES_DIR });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }));
@@ -126,7 +126,7 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
       }
       return null;
     });
-    const appUrl = `http://127.0.0.1:${appPort}/`;
+    const appUrl = `http://127.0.0.1:${appPort}/${process.env.FLOW_PAGES_DIR ? "flow-image/" : ""}`;
     const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" })).json();
     cdp = connectCdp(target.webSocketDebuggerUrl);
     await cdp.ready;
@@ -145,6 +145,12 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
       }
     }
     assert.ok(loaded, "sandbox document did not load and initialize");
+    if (process.env.FLOW_PAGES_DIR) {
+      const files = ["p5/receipt.json", "p5/cfd-tec.csv", "p5/receipt-run2.json", "p5/inlet-aif.table"];
+      for (const path of files) assert.equal((await fetch(new URL(path, appUrl))).status, 200, path);
+      assert.equal((await fetch(new URL("/shared/zero-d.mjs", appUrl))).status, 404, "must not rely on origin root");
+    }
+
 
     // The page must render offline from vendored WOFF2 assets: no Google Fonts
     // request is permitted after a clean navigation, and the browser must load
@@ -201,7 +207,7 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
     const zhStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
     assert.match(zhHeading, /强化/, `expected Chinese heading, saw: ${zhHeading}`);
     assert.match(zhStatus, /研究原型/);
-    assert.match(zhStatus, /仅供临床参考/);
+    assert.match(zhStatus, /不得用于临床决策/);
     assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "true");
     // Product name is Flow-Image / 流体成像 everywhere user-visible.
     assert.equal(await cdp.evaluate("document.querySelector('.brand span:nth-child(2)').textContent"), "Flow-Image");
@@ -402,7 +408,7 @@ test("browser E2E: bilingual navigation, simulation input and saved evidence CSV
     const enStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
     assert.equal(enHeading, "Enhancement over time");
     assert.match(enStatus, /research prototype/i);
-    assert.match(enStatus, /for clinical reference only/i);
+    assert.match(enStatus, /not for clinical decision-making/i);
     assert.equal(await cdp.evaluate("document.querySelector('.brand span:nth-child(2)').textContent"), "Flow-Image");
     assert.equal(await cdp.evaluate("document.querySelector('.crumb[data-card=\"imaging\"] .crumb-label').textContent"), "Image quality and imaging conditions", "breadcrumb labels must localize");
     assert.equal(await cdp.evaluate("document.getElementById('locale-en').getAttribute('aria-pressed')"), "true");

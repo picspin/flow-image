@@ -13,7 +13,7 @@ const zh = {
   "app.title": "Flow-Image 流体成像",
   "app.brandName": "Flow-Image",
   "app.brandSub": "流体成像",
-  "app.status": "研究原型 仅供临床参考",
+  "app.status": "研究原型 不得用于临床决策",
 
   "card.navAria": "计算页面分步导航",
   "card.prev": "上一页",
@@ -265,7 +265,7 @@ const zh = {
   "p6.liverGateOrder": "延迟次序 d_HA < d_PV",
   "p6.liverGatePhases": "动脉期早于门脉期",
   "p6.liverGateMagnitude": "强化幅度符合文献曲线",
-  "p6.liverEstimateNote": "文献估计 非本地验证 仅供临床参考",
+  "p6.liverEstimateNote": "文献估计 非本地验证 不得用于临床决策",
   "p6.calibrated": "3D 标定完成",
   "p6.uniformity.uniform": "均匀",
   "p6.uniformity.heterogeneous": "不均匀",
@@ -274,7 +274,7 @@ const zh = {
   "p6.risk.high": "高",
 
   "citation.heading": "参考文献",
-  "citation.note": "以下为文献估计 未本地验证 仅供临床参考",
+  "citation.note": "以下为文献估计 未本地验证 不得用于临床决策",
   "citation.keiding2012": "Keiding S. Bringing physiology into PET of the liver. J Nucl Med 2012;53(3):425-433.",
   "citation.schober2004": "Schoeber W et al. Clinical evaluation of a computer simulated prediction model of contrast enhancement of the liver in spiral CT. Eur J Radiol 2004;51(1):19-26.",
   "citation.sahbaee2016": "Sahbaee P et al. Determination of contrast media administration to achieve a targeted contrast enhancement in CT. J Med Imaging 2016;3(1):013501.",
@@ -453,7 +453,7 @@ const zh = {
   "export.timeSteps": "{count} 时间步",
   "detail.show": "展开详细数据表",
 
-  "footer.text": "Flow-Image 研究原型  仅供临床参考",
+  "footer.text": "Flow-Image 研究原型  不得用于临床决策",
 
   "mp.flag": "研究用脚手架  无 AppID  无账号",
   "mp.title": "Flow-Image 0D",
@@ -465,7 +465,7 @@ const en = {
   "app.title": "Flow-Image Hemodynamics",
   "app.brandName": "Flow-Image",
   "app.brandSub": "Fluid imaging",
-  "app.status": "Research prototype for clinical reference only",
+  "app.status": "Research prototype not for clinical decision-making",
 
   "card.navAria": "Calculation page step navigation",
   "card.prev": "Previous",
@@ -717,7 +717,7 @@ const en = {
   "p6.liverGateOrder": "Delay order d_HA < d_PV",
   "p6.liverGatePhases": "Arterial phase precedes portal phase",
   "p6.liverGateMagnitude": "Magnitude matches the published curves",
-  "p6.liverEstimateNote": "Literature estimate not locally validated for clinical reference only",
+  "p6.liverEstimateNote": "Literature estimate not locally validated not for clinical decision-making",
   "p6.calibrated": "3D calibrated",
   "p6.uniformity.uniform": "uniform",
   "p6.uniformity.heterogeneous": "heterogeneous",
@@ -726,7 +726,7 @@ const en = {
   "p6.risk.high": "high",
 
   "citation.heading": "References",
-  "citation.note": "Literature estimates not locally validated for clinical reference only",
+  "citation.note": "Literature estimates not locally validated not for clinical decision-making",
   "citation.keiding2012": "Keiding S. Bringing physiology into PET of the liver. J Nucl Med 2012;53(3):425-433.",
   "citation.schober2004": "Schoeber W et al. Clinical evaluation of a computer simulated prediction model of contrast enhancement of the liver in spiral CT. Eur J Radiol 2004;51(1):19-26.",
   "citation.sahbaee2016": "Sahbaee P et al. Determination of contrast media administration to achieve a targeted contrast enhancement in CT. J Med Imaging 2016;3(1):013501.",
@@ -905,7 +905,7 @@ const en = {
   "export.timeSteps": "{count} time steps",
   "detail.show": "Show the detailed data table",
 
-  "footer.text": "Flow-Image research prototype  for clinical reference only",
+  "footer.text": "Flow-Image research prototype  not for clinical decision-making",
 
   "mp.flag": "Research-only scaffold  no AppID  no account",
   "mp.title": "Flow-Image 0D",

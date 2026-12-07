@@ -18,6 +18,15 @@ npm run serve
 
 There are no third-party runtime dependencies.
 
+## Publish the static research demo
+
+In **Settings → Pages → Build and deployment**, choose **GitHub Actions**.
+The Pages workflow validates the packaged site under `/flow-image/`; a successful
+run on `master` publishes it to <https://picspin.github.io/flow-image/>.
+Only browser assets and the checked-in synthetic reference cases are packaged.
+OpenFOAM is not run by the website. Do not add patient data to the public demo.
+
+
 ### GitHub Actions end-to-end checks
 
 - **Browser and model regression** runs `npm run verify` with pinned Chrome for Testing required on Linux. The browser uses the application's real HTTP handler, changes an input, checks that the visible simulation result changes, and downloads and compares the CSV bytes. Use `CHROME_BIN=/path/to/chrome npm run test:headless` to reproduce locally.

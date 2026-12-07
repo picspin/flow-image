@@ -34,7 +34,7 @@ test("P6 calibrated carotid transfer kernel is consumed by the head-neck 0D rout
 });
 
 test("P6 differential: identity CCTA and CTPA target kernels preserve frozen baselines", () => {
-  for (const [scenario, baseline] of [["ccta", 513.3026], ["ctpa", 741.0932]]) {
+  for (const [scenario, baseline] of [["ccta", 588.6087], ["ctpa", 742.5214]]) {
     const result = simulate({ ...createDefaultInput(), scenario, evaluationId: scenario });
     assert.equal(TARGET_KERNELS[scenario].attenuation, 1);
     assert.equal(TARGET_KERNELS[scenario].delayS, 0);

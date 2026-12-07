@@ -24,7 +24,7 @@
  * CALIBRATION WARNING: HU here inherits the illustrative placeholder calibration.
  */
 
-import { simulate, createDefaultInput, PRESSURE_LIMIT_PSI } from "./zero-d.mjs";
+import { CONTRAST_AGENTS, simulate, createDefaultInput, iodineCeilingG, PRESSURE_LIMIT_PSI } from "./zero-d.mjs";
 import { CALIBRATION_STATUS, getImagingCondition, getEvaluationCondition, patientAttenuationFactor } from "./imaging.mjs";
 import { getDefaultSurrogate, featuresFromInput, surrogatePredict, SURROGATE_GATE } from "./surrogate.mjs";
 
@@ -118,17 +118,27 @@ function surrogatePeakHu(surrogate, protocol, scenario, basePatient, conversion)
 /**
  * Solve one inverse problem. The inner search uses the surrogate to rank
  * candidates; each round evaluates ONE proposal with the authoritative 0D
- * forward model and stops as soon as a feasible protocol is found (or the round
- * budget is exhausted). Returns a protocol + prediction + CI, or an explicit
- * infeasible report with the nearest feasible point.
+ * forward model. It retains the least-iodine feasible proposal within the
+ * round budget rather than stopping at the first feasible hit. Returns a
+ * protocol + prediction + CI, or an explicit infeasible report.
  */
-export function solveInverse({ constraints = DEFAULT_CONSTRAINTS, rounds = INVERSE_GATE.maxRounds, scenario = "ccta", patient = null, surrogate = null } = {}) {
-  const c = parseObjective(constraints);
+export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRounds, scenario = "ccta", patient = null, surrogate = null, agentId = null } = {}) {
   const basePatient = patient ?? createDefaultInput().patient;
+  const suppliedConstraints = constraints ?? DEFAULT_CONSTRAINTS;
+  // A caller's explicit cap wins (standard cases preserve their fixed caps).
+  // Omitting it opts into the shared weight-scaled safety ceiling.
+  const c = parseObjective({ ...suppliedConstraints, maxIodineG: suppliedConstraints.maxIodineG ?? iodineCeilingG({ weightKg: basePatient.weightKg }) });
+  const selectedAgentId = agentId ?? createDefaultInput().agentId;
+  const selectedAgent = CONTRAST_AGENTS[selectedAgentId];
+  if (!selectedAgent) throw new Error(`Unknown contrast agent: ${selectedAgentId}`);
+  // Catalog iodine concentration is the only numeric agent field in 250–450
+  // mgI/mL and precedes osmolality in the immutable agent record.
+  const iodineMgMl = Object.values(selectedAgent).find((value) => typeof value === "number" && value >= 250 && value <= 450);
+  if (!Number.isFinite(iodineMgMl)) throw new Error(`No iodine concentration available for ${selectedAgentId}`);
   const model = surrogate ?? getDefaultSurrogate();
   const conversion = huConversion({ scenario, weightKg: basePatient.weightKg });
   const maxRounds = Math.min(rounds, INVERSE_GATE.maxRounds);
-  const grid = candidateGrid();
+  const grid = candidateGrid().map((protocol) => ({ ...protocol, agentId: selectedAgentId }));
 
   const remaining = [...grid];
   const history = [];
@@ -140,7 +150,7 @@ export function solveInverse({ constraints = DEFAULT_CONSTRAINTS, rounds = INVER
     const scored = remaining.map((protocol, index) => {
       const s = surrogatePeakHu(model, protocol, scenario, basePatient, conversion);
       const inBand = s.peakHu >= c.huMin && s.peakHu <= c.huMax;
-      const iodineOk = protocol.contrastVolumeMl * 0.37 <= c.maxIodineG + 1e-9;
+      const iodineOk = protocol.contrastVolumeMl * iodineMgMl / 1000 <= c.maxIodineG + 1e-9;
       // Prefer feasible-and-low-iodine; otherwise the closest to the band.
       const bandDistance = s.peakHu < c.huMin ? c.huMin - s.peakHu : (s.peakHu > c.huMax ? s.peakHu - c.huMax : 0);
       const score = (inBand ? 0 : 1e6) + (iodineOk ? 0 : 1e5) + protocol.contrastVolumeMl * 10 + bandDistance;
@@ -161,7 +171,6 @@ export function solveInverse({ constraints = DEFAULT_CONSTRAINTS, rounds = INVER
     const bandDistance = forward.peakHu < c.huMin ? c.huMin - forward.peakHu : (forward.peakHu > c.huMax ? forward.peakHu - c.huMax : 0);
     if (!nearest || bandDistance < nearest.bandDistance) nearest = { protocol: pick.protocol, forward, bandDistance };
     if (feasible && (!bestFeasible || forward.iodineG < bestFeasible.forward.iodineG)) bestFeasible = record;
-    if (feasible) break;
   }
 
   const z = 1.96;

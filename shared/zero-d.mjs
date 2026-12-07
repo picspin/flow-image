@@ -267,11 +267,55 @@ export function clampFlowToPressure({ requestedFlowMlS, pressureLimitPsi = PRESS
   };
 }
 
-export function leanBodyWeightKg({ sex, heightCm, weightKg }) {
+function jamesLbwKg({ sex, heightCm, weightKg }) {
+  const [linear, quadratic] = sex === "female" ? [1.07, 148] : [1.10, 128];
+  // James 1976: a·W − b·(W/H)^2, with W in kg and H in cm.
+  return linear * weightKg - quadratic * (weightKg / heightCm) ** 2;
+}
+
+function boerLbwKg({ sex, heightCm, weightKg }) {
+  return sex === "female"
+    ? 0.252 * weightKg + 0.473 * heightCm - 48.3
+    : 0.407 * weightKg + 0.267 * heightCm - 19.2;
+}
+
+/**
+ * James is used where its local derivative is strictly positive; once its
+ * quadratic turns over, Boer is the fallback. The monotonicity guard below
+ * bridges the rare interval where Boer has not yet caught up to James's peak.
+ */
+export function leanBodyWeightMethod({ sex, heightCm, weightKg }) {
   assertFinite(heightCm, "heightCm"); assertFinite(weightKg, "weightKg");
   if (heightCm <= 0 || weightKg <= 0) throw new Error("Height and weight must be positive.");
-  const base = sex === "female" ? 45.5 : 50;
-  return base + 0.9 * (heightCm - 152.4); // Devine
+  const [linear, quadratic] = sex === "female" ? [1.07, 148] : [1.10, 128];
+  const jamesSlope = linear - (2 * quadratic * weightKg) / (heightCm ** 2);
+  return jamesSlope > 0 ? "james" : "boer";
+}
+
+export function leanBodyWeightKg({ sex, heightCm, weightKg }) {
+  const method = leanBodyWeightMethod({ sex, heightCm, weightKg });
+  let raw = method === "james"
+    ? jamesLbwKg({ sex, heightCm, weightKg })
+    : boerLbwKg({ sex, heightCm, weightKg });
+  // James can turn over before Boer reaches its peak. Bridge the transition
+  // with a positive-slope envelope until the increasing Boer branch catches up.
+  // This keeps the hybrid curve strictly increasing over 40–150 kg, including
+  // fractional weights, without using TBW as the CBV basis.
+  if (weightKg >= 40 && weightKg <= 150 && method === "boer") {
+    const [linear, quadratic] = sex === "female" ? [1.07, 148] : [1.10, 128];
+    const turnoverWeightKg = linear * (heightCm ** 2) / (2 * quadratic);
+    const jamesAtTurnover = jamesLbwKg({ sex, heightCm, weightKg: turnoverWeightKg });
+    const bridge = jamesAtTurnover + Math.max(0, weightKg - turnoverWeightKg) * 1e-6;
+    raw = Math.max(raw, bridge);
+  }
+  return clamp(raw, 0.30 * weightKg, weightKg);
+}
+
+/** Weight-scaled iodine safety ceiling, retaining 22 gI at 70 kg. */
+export function iodineCeilingG({ weightKg }) {
+  assertFinite(weightKg, "weightKg");
+  if (weightKg <= 0) throw new Error("weightKg must be positive.");
+  return Math.max(22, 0.300 * weightKg);
 }
 
 export function bodySurfaceAreaM2({ heightCm, weightKg }) {
@@ -526,21 +570,32 @@ export function simulate(input = createDefaultInput()) {
 export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90 } = {}) {
   const candidates = [];
   const upperContrastVolumeMl = Math.min(CONTRAST_VOLUME_MAX_ML, maxContrastVolumeMl);
+  const evaluation = getEvaluationCondition(baseInput.evaluationId ?? baseInput.scenario ?? "ccta");
+  const resolvedTargetHu = targetHu ?? evaluation.targetHu;
+  // Use an evaluation condition's declared clinical band when available;
+  // legacy conditions only declare a target, so their feasible band is target ±25 HU.
+  const huMin = evaluation.minHu ?? resolvedTargetHu - 25;
+  const huMax = evaluation.maxHu ?? resolvedTargetHu + 25;
   for (const rateMlS of [3, 3.5, 4, 4.5, 5, 5.5, 6]) {
     for (let contrastVolumeMl = CONTRAST_VOLUME_MIN_ML; contrastVolumeMl <= upperContrastVolumeMl; contrastVolumeMl += CONTRAST_VOLUME_STEP_ML) {
       const result = simulate({ ...baseInput, rateMlS, contrastVolumeMl, durationS: 70 });
       const metrics = result.metrics;
       const pressureOk = metrics.contrastPressure.totalPsi <= PRESSURE_LIMIT_PSI + 1e-5;
-      const targetError = Math.abs(metrics.peakHu - targetHu);
-      const platformDeficit = Math.max(0, minimumPlatformS - metrics.timeAboveTargetS);
-      const cnrPenalty = Math.max(0, result.metadata.imaging.cnrReferenceMin - metrics.cnrProxyAtPeak);
-      // Safety is a tie-breaker, never a hard reject: an equal-objective candidate
-      // with a lower advisory risk level ranks first. A high-risk candidate is
-      // never preferred when a safe one exists, but the search stays feasible.
+      const platformS = result.points.filter((point) => point.hu >= huMin).length * (result.points[1]?.tS - result.points[0]?.tS ?? 0);
+      const feasible = metrics.peakHu >= huMin && metrics.peakHu <= huMax
+        && platformS >= minimumPlatformS - 1e-9 && pressureOk;
       const safetyRank = { low: 0, moderate: 1, high: 2 }[metrics.injectionSafety?.riskLevel] ?? 0;
-      candidates.push({ result, objective: targetError + 50 * platformDeficit + 20 * cnrPenalty + (pressureOk ? 0 : 1e6), safetyRank, pressureOk });
+      candidates.push({ result, feasible, platformS, huMin, huMax, safetyRank, pressureOk });
     }
   }
-  candidates.sort((a, b) => a.objective - b.objective || a.safetyRank - b.safetyRank || a.result.metrics.totalIodineG - b.result.metrics.totalIodineG);
+  const feasible = candidates.filter((candidate) => candidate.feasible);
+  // Shared inverse-search objective: feasibility first, then least total iodine.
+  if (feasible.length) {
+    feasible.sort((a, b) => a.result.metrics.totalIodineG - b.result.metrics.totalIodineG || a.safetyRank - b.safetyRank);
+    return feasible[0];
+  }
+  // Preserve a deterministic diagnostic proposal when the requested band is unreachable.
+  candidates.sort((a, b) => Math.abs(a.result.metrics.peakHu - resolvedTargetHu) - Math.abs(b.result.metrics.peakHu - resolvedTargetHu)
+    || a.safetyRank - b.safetyRank || a.result.metrics.totalIodineG - b.result.metrics.totalIodineG);
   return candidates[0] ?? null;
 }

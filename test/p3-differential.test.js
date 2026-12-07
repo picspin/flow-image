@@ -7,7 +7,7 @@ import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { getDefaultSurrogate, surrogatePredict, featuresFromInput } from "../shared/surrogate.mjs";
 
 // Frozen P1/P2 numerical baselines. P3 must not move these.
-const FROZEN = { cctaPeakHu: 513.3026, ctpaPeakHu: 741.0932 };
+const FROZEN = { cctaPeakHu: 588.6087, ctpaPeakHu: 742.5214 };
 
 test("P3 does not disturb the frozen 0D baseline (P1/P2 regression)", () => {
   const base = createDefaultInput();

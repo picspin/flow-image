@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { createReadStream, existsSync, mkdtempSync, rmSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { existsSync, mkdtempSync, rmSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
+import { createSandboxServer } from "../scripts/serve.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -34,26 +34,25 @@ async function removeProfileDir(dir) {
   }
 }
 
-const ROOT = join(import.meta.dirname, "..");
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+const CHROME = process.env.CHROME_BIN ?? [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome", "/usr/bin/chromium"
+].find(existsSync);
 
 function startStaticServer() {
-  const server = createServer((req, res) => {
-    const pathname = new URL(req.url, "http://localhost").pathname;
-    const requestPath = pathname === "/" ? "/web/index.html" : (pathname.startsWith("/shared/") ? pathname : `/web${pathname}`);
-    const filePath = normalize(join(ROOT, requestPath));
-    if (!filePath.startsWith(ROOT) || !existsSync(filePath)) { res.writeHead(404).end("Not found"); return; }
-    res.writeHead(200, { "Content-Type": TYPES[extname(filePath)] || "application/octet-stream", "Cache-Control": "no-store" });
-    createReadStream(filePath).pipe(res);
+  const server = createSandboxServer({ pagesDir: process.env.FLOW_PAGES_DIR });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }));
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
 }
 
-async function waitForDebugger(port, deadlineMs = 20000) {
+async function waitForDebugger(port, launchError, deadlineMs = 20000) {
   const start = Date.now();
   while (Date.now() - start < deadlineMs) {
-    try { const res = await fetch(`http://127.0.0.1:${port}/json/version`); if (res.ok) return; } catch { /* not ready */ }
+    const failure = launchError();
+    if (failure) throw new Error(failure);
+    try { const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) }); if (res.ok) return; } catch { /* not ready */ }
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error("Chrome DevTools endpoint did not become ready");
@@ -63,54 +62,95 @@ async function waitForDebugger(port, deadlineMs = 20000) {
 function connectCdp(wsUrl) {
   const socket = new WebSocket(wsUrl);
   const pending = new Map();
-  const events = new Map();
   let nextId = 1;
-  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error("Could not open Chrome CDP WebSocket")); });
   socket.onmessage = (message) => {
     const data = JSON.parse(message.data);
     if (data.id && pending.has(data.id)) {
-      const { resolve, reject } = pending.get(data.id); pending.delete(data.id);
+      const { resolve, reject, timer } = pending.get(data.id); pending.delete(data.id);
+      clearTimeout(timer);
       data.error ? reject(new Error(data.error.message)) : resolve(data.result);
-    } else if (data.method && events.has(data.method)) {
-      events.get(data.method)(); events.delete(data.method);
     }
   };
+  socket.onclose = () => {
+    for (const { reject, timer, method } of pending.values()) {
+      clearTimeout(timer);
+      reject(new Error(`Chrome disconnected during ${method}`));
+    }
+    pending.clear();
+  };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = nextId++; pending.set(id, { resolve, reject });
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`Chrome CDP timed out: ${method}`));
+    }, 15000);
+    pending.set(id, { resolve, reject, timer, method });
     socket.send(JSON.stringify({ id, method, params }));
   });
-  const once = (method) => new Promise((resolve) => events.set(method, resolve));
   const evaluate = async (expression) => {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
     return result.result.value;
   };
-  return { ready, send, once, evaluate, close: () => socket.close() };
+  return { ready, send, evaluate, close: () => socket.close() };
 }
 
-test("headless render: locale toggle switches the UI to English and back", { timeout: 90000 }, async (t) => {
-  if (!existsSync(CHROME)) { t.skip("Google Chrome not installed; skipping headless render check"); return; }
+test("browser E2E: bilingual navigation, simulation input and saved evidence CSV", { timeout: 90000 }, async (t) => {
+  if (!CHROME || !existsSync(CHROME)) {
+    assert.ok(!process.env.CI && !process.env.CHROME_BIN, "Chrome is required; set CHROME_BIN to a working executable");
+    t.skip("Chrome not installed locally");
+    return;
+  }
 
   const { server, port: appPort } = await startStaticServer();
   const profile = mkdtempSync(join(tmpdir(), "flowline-chrome-"));
   const debugPort = 9333 + Math.floor(Math.random() * 400);
   const chrome = spawn(CHROME, [
     "--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars"
-  ], { stdio: "ignore" });
+    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
+    ...(process.getuid?.() === 0 || process.env.FLOW_CI_ISOLATED_CHROME === "1" ? ["--no-sandbox"] : [])
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  let chromeStderr = "";
+  let chromeSpawnError;
+  chrome.on("error", error => { chromeSpawnError = error; });
+  chrome.stderr.setEncoding("utf8");
+  chrome.stderr.on("data", chunk => { chromeStderr = (chromeStderr + chunk).slice(-8000); });
 
   let cdp;
   try {
-    await waitForDebugger(debugPort);
-    const appUrl = `http://127.0.0.1:${appPort}/`;
+    await waitForDebugger(debugPort, () => {
+      if (chromeSpawnError) return `Could not launch Chrome: ${chromeSpawnError.message}`;
+      if (chrome.exitCode !== null || chrome.signalCode !== null) {
+        return `Chrome exited before CDP was ready (${chrome.exitCode ?? chrome.signalCode})`;
+      }
+      return null;
+    });
+    const appUrl = `http://127.0.0.1:${appPort}/${process.env.FLOW_PAGES_DIR ? "flow-image/" : ""}`;
     const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" })).json();
     cdp = connectCdp(target.webSocketDebuggerUrl);
     await cdp.ready;
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
-    const loaded = cdp.once("Page.loadEventFired");
-    await cdp.send("Page.navigate", { url: appUrl });
-    await loaded;
+    // Poll the loaded document, avoiding a race with Chrome's initial target load.
+    const nav = await cdp.send("Page.navigate", { url: appUrl });
+    assert.ok(!nav.errorText, nav.errorText);
+    let loaded = false;
+    for (let i = 0; i < 100 && !loaded; i += 1) {
+      await sleep(100);
+      try {
+        loaded = await cdp.evaluate(`location.href === ${JSON.stringify(appUrl)} && document.readyState === 'complete' && Boolean(globalThis.__flowline)`);
+      } catch (error) {
+        if (!/context|navigat/i.test(error.message)) throw error;
+      }
+    }
+    assert.ok(loaded, "sandbox document did not load and initialize");
+    if (process.env.FLOW_PAGES_DIR) {
+      const files = ["p5/receipt.json", "p5/cfd-tec.csv", "p5/receipt-run2.json", "p5/inlet-aif.table"];
+      for (const path of files) assert.equal((await fetch(new URL(path, appUrl))).status, 200, path);
+      assert.equal((await fetch(new URL("/shared/zero-d.mjs", appUrl))).status, 404, "must not rely on origin root");
+    }
+
 
     // The page must render offline from vendored WOFF2 assets: no Google Fonts
     // request is permitted after a clean navigation, and the browser must load
@@ -167,7 +207,7 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     const zhStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
     assert.match(zhHeading, /强化/, `expected Chinese heading, saw: ${zhHeading}`);
     assert.match(zhStatus, /研究原型/);
-    assert.match(zhStatus, /仅供临床参考/);
+    assert.match(zhStatus, /不得用于临床决策/);
     assert.equal(await cdp.evaluate("document.getElementById('locale-zh').getAttribute('aria-pressed')"), "true");
     // Product name is Flow-Image / 流体成像 everywhere user-visible.
     assert.equal(await cdp.evaluate("document.querySelector('.brand span:nth-child(2)').textContent"), "Flow-Image");
@@ -310,9 +350,36 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     assert.ok(bundleShape.boundary >= 4, "every panel boundary must travel with the evidence");
     const csvHead = await cdp.evaluate("globalThis.__flowline.renderEvidence(globalThis.__flowline.buildEvidence(), 'csv').split('\\n')[0]");
     assert.equal(csvHead, "section,item,value,unit,note");
-    // Clicking the CSV button downloads a file and reports it.
-    const download = await cdp.evaluate("(async () => { const button = document.getElementById('export-csv'); button.click(); await new Promise((r) => setTimeout(r, 80)); return document.getElementById('export-status').textContent; })()");
-    assert.match(download, /\.csv$/, `export must report the downloaded file, saw: ${download}`);
+    // Exercise the real HTTP server, user input, numerical rendering and CSV download.
+    const beforeEdit = await cdp.evaluate("document.querySelector('.metric strong').textContent");
+    const edited = await cdp.evaluate(`(() => {
+      const slider = document.getElementById("contrast-volume");
+      const original = slider.value;
+      slider.value = String(Number(original) - 10);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      return { original, displayed: document.getElementById("contrast-volume-out").textContent };
+    })()`);
+    assert.match(edited.displayed, new RegExp(String(Number(edited.original) - 10)));
+    assert.notEqual(await cdp.evaluate("document.querySelector('.metric strong').textContent"), beforeEdit, "a changed dose must recalculate the visible output");
+    const downloadDir = join(profile, "downloads");
+    mkdirSync(downloadDir);
+    await cdp.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: downloadDir });
+    await cdp.evaluate("document.getElementById('export-csv').click()");
+    let downloaded;
+    for (let i = 0; i < 50 && !downloaded; i += 1) {
+      downloaded = readdirSync(downloadDir).find(name => name.endsWith(".csv"));
+      if (!downloaded) await sleep(100);
+    }
+    assert.ok(downloaded, "the browser must save an actual CSV file");
+    const csv = readFileSync(join(downloadDir, downloaded), "utf8");
+    assert.equal(csv.split("\n")[0].trim(), csvHead);
+    const expected = await cdp.evaluate("globalThis.__flowline.renderEvidence(globalThis.__flowline.buildEvidence(), 'csv')");
+    assert.equal(csv, expected, "downloaded contents must reflect the edited scenario");
+    await cdp.evaluate(`(() => {
+      const slider = document.getElementById("contrast-volume");
+      slider.value = ${JSON.stringify(edited.original)};
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
     // The detailed engineering tables are folded, not expanded, by default.
     const folds = await cdp.evaluate("[...document.querySelectorAll('details.detail-fold')].map((d) => d.open)");
     assert.ok(folds.length >= 5, `the detailed tables must be foldable, saw ${folds.length}`);
@@ -341,7 +408,7 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     const enStatus = await cdp.evaluate("document.querySelector('.status span:last-child').textContent");
     assert.equal(enHeading, "Enhancement over time");
     assert.match(enStatus, /research prototype/i);
-    assert.match(enStatus, /for clinical reference only/i);
+    assert.match(enStatus, /not for clinical decision-making/i);
     assert.equal(await cdp.evaluate("document.querySelector('.brand span:nth-child(2)').textContent"), "Flow-Image");
     assert.equal(await cdp.evaluate("document.querySelector('.crumb[data-card=\"imaging\"] .crumb-label').textContent"), "Image quality and imaging conditions", "breadcrumb labels must localize");
     assert.equal(await cdp.evaluate("document.getElementById('locale-en').getAttribute('aria-pressed')"), "true");
@@ -388,6 +455,9 @@ test("headless render: locale toggle switches the UI to English and back", { tim
     // No user-visible element is left untranslated after the round trip.
     const emptyI18n = await cdp.evaluate("[...document.querySelectorAll('[data-i18n]')].filter((n) => !n.textContent.trim()).map((n) => n.dataset.i18n)");
     assert.deepEqual(emptyI18n, [], `untranslated nodes: ${emptyI18n.join(", ")}`);
+  } catch (error) {
+    if (chromeStderr.trim()) t.diagnostic(`Chrome stderr:\n${chromeStderr.trim()}`);
+    throw error;
   } finally {
     cdp?.close();
     chrome.kill("SIGKILL");

@@ -1,0 +1,68 @@
+name: GitHub Pages
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Verify static demo under /flow-image/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Package browser assets only
+        run: node scripts/package-pages.mjs "$RUNNER_TEMP/flow-image-pages"
+      - name: Install pinned Chrome for Testing
+        run: |
+          root="$RUNNER_TEMP/flow-chrome"
+          mkdir -p "$root"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            https://storage.googleapis.com/chrome-for-testing-public/145.0.7632.6/linux64/chrome-headless-shell-linux64.zip \
+            --output "$root/chrome.zip"
+          printf '%s  %s\n' 2536e97d8f410df0394b3e7c4252e88ce9f239f04f3af4e247a26caf45baf49e "$root/chrome.zip" | sha256sum --check
+          unzip -q "$root/chrome.zip" -d "$root"
+          chrome="$root/chrome-headless-shell-linux64/chrome-headless-shell"
+          "$chrome" --version
+          echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
+      - name: Run browser checks on the packaged project URL
+        env:
+          FLOW_CI_ISOLATED_CHROME: '1'
+        run: |
+          export FLOW_PAGES_DIR="$RUNNER_TEMP/flow-image-pages"
+          test -x "$CHROME_BIN"
+          npm run test:headless
+      - name: Upload validated static site
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: ${{ runner.temp }}/flow-image-pages
+
+  publish:
+    name: Publish research demo
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: flow-image-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish GitHub Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

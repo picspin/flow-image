@@ -51,9 +51,9 @@ test("t interpolates parameters, keeps unknown placeholders, and rejects bad inp
 
 test("research-only and calibration guard strings survive in both locales", () => {
   assert.match(DICTIONARY.zh["app.status"], /研究原型/);
-  assert.match(DICTIONARY.zh["app.status"], /仅供临床参考/);
+  assert.match(DICTIONARY.zh["app.status"], /不得用于临床决策/);
   assert.match(DICTIONARY.en["app.status"], /research prototype/i);
-  assert.match(DICTIONARY.en["app.status"], /for clinical reference only/i);
+  assert.match(DICTIONARY.en["app.status"], /not for clinical decision-making/i);
   assert.match(DICTIONARY.zh["calibration.note"], /研究用估计/);
   assert.match(DICTIONARY.en["calibration.note"], /Research estimate/i);
 });

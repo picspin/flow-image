@@ -78,11 +78,11 @@ test("UI cards: every card title and hint is defined in both locales", () => {
 });
 
 test("UI cards: the rename and the copy change are applied to the product strings", () => {
-  // Item 1: research prototype for clinical reference only.
+  // Item 1: research prototype not for clinical decision-making.
   assert.match(DICTIONARY.zh["app.status"], /研究原型/);
-  assert.match(DICTIONARY.zh["app.status"], /仅供临床参考/);
+  assert.match(DICTIONARY.zh["app.status"], /不得用于临床决策/);
   assert.match(DICTIONARY.en["app.status"], /research prototype/i);
-  assert.match(DICTIONARY.en["app.status"], /for clinical reference only/i);
+  assert.match(DICTIONARY.en["app.status"], /not for clinical decision-making/i);
   assert.doesNotMatch(DICTIONARY.en["app.status"], /not for clinical use/i);
   assert.doesNotMatch(DICTIONARY.zh["app.status"], /不可用于临床/);
   assert.doesNotMatch(DICTIONARY.zh["footer.text"], /不可用于临床/);

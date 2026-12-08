@@ -24,7 +24,7 @@ const BOER = (sex, heightCm, weightKg) => (sex === "female" ? 0.252 * weightKg +
 // James slope is 1.10 - 256*W/H^2 (male); it turns negative above ~132 kg at 175 cm,
 // so the 40-150 kg range is NOT uniformly monotone under James. The selection rule is
 // pinned by the test below, not by this title.
-test("LBW: a 70 kg 175 cm male uses Boer (James is in its valid range but Boer is the pinned fallback choice)", () => {
+test("LBW: a 175 cm male uses James at 70 kg and Boer at 150 kg (turn-over fallback)", () => {
   assert.equal(leanBodyWeightMethod({ sex: "male", heightCm: 175, weightKg: 150 }), "boer");
   assert.equal(leanBodyWeightMethod({ sex: "male", heightCm: 175, weightKg: 70 }), "james");
   // James governs before its turnover; the 70 kg default is no longer Devine 70.3 kg.
@@ -141,10 +141,39 @@ test("protocol objective: optimizeProtocol returns a feasible protocol and no fe
   assert.ok(m.totalIodineG <= best + 1e-9, `optimizeProtocol chose ${m.totalIodineG} gI but ${best} gI is feasible`);
 });
 
-test("differential: optimizeProtocol and solveInverse agree on feasibility and on iodine within max(10%, 2 gI)", () => {
+// The UI default path is PCCT CdTe 70 keV (createDefaultInput), not the EID
+// condition the scenario map used to hard-code. Both searches must agree there.
+test("differential (UI default path): optimizeProtocol and solveInverse agree on PCCT with the evaluation band", () => {
+  const input = { ...createDefaultInput(), scenario: "ccta", evaluationId: "ccta" };
+  assert.equal(input.imagingId, "pcct_cdte_70", "the default UI imaging condition must be the one under test");
+  const protocol = optimizeProtocol(input, { targetHu: 350, minimumPlatformS: 4 });
+  // The inverse takes the caller's imaging and the evaluation condition's band
+  // (CCTA declares only a 350 HU target, so its band is target +/-25 HU).
+  const inverse = solveInverse({ patient: input.patient, scenario: "ccta", imagingId: input.imagingId });
+  assert.equal(inverse.constraints.huMin, 325);
+  assert.equal(inverse.constraints.huMax, 375);
+  const peak = protocol.result.metrics.peakHu;
+  assert.ok(peak >= 325 && peak <= 375, `optimizeProtocol peak ${peak} outside the shared band`);
+  assert.equal(inverse.feasible, true, "both searches must find a feasible protocol on the UI default path");
+  const a = protocol.result.metrics.totalIodineG; const b = inverse.prediction.iodineG;
+  const tolerance = Math.max(0.10 * Math.max(a, b), 2);
+  assert.ok(Math.abs(a - b) <= tolerance, `iodine disagrees: optimizeProtocol ${a} gI vs solveInverse ${b} gI (tolerance ${tolerance} gI)`);
+});
+
+test("inverse imaging follows the caller, not a hard-coded EID condition", () => {
+  const patient = createDefaultInput().patient;
+  const eid = solveInverse({ patient, scenario: "ccta", imagingId: "eid_wide_detector_120" });
+  const pcct = solveInverse({ patient, scenario: "ccta", imagingId: "pcct_cdte_70" });
+  assert.equal(eid.feasible && pcct.feasible, true);
+  // The two imaging chains have different HU-per-mgI slopes, so the least-iodine
+  // protocol must differ; if the imaging were still hard-coded they would match.
+  assert.notEqual(eid.prediction.iodineG, pcct.prediction.iodineG);
+});
+
+test("differential (EID path): optimizeProtocol and solveInverse still agree within max(10%, 2 gI)", () => {
   const input = { ...createDefaultInput(), scenario: "ccta", evaluationId: "ccta", imagingId: "eid_wide_detector_120" };
   const protocol = optimizeProtocol(input, { targetHu: 350, minimumPlatformS: 4 });
-  const inverse = solveInverse({ constraints: { huMin: 325, huMax: 375, minPlatformS: 4 }, patient: input.patient, scenario: "ccta" });
+  const inverse = solveInverse({ constraints: { huMin: 325, huMax: 375, minPlatformS: 4 }, patient: input.patient, scenario: "ccta", imagingId: input.imagingId });
   assert.equal(protocol.result.metrics.peakHu >= 325 && protocol.result.metrics.peakHu <= 375, true);
   assert.equal(inverse.feasible, true, "both searches must find a feasible protocol on the same input");
   const a = protocol.result.metrics.totalIodineG; const b = inverse.prediction.iodineG;
@@ -152,6 +181,23 @@ test("differential: optimizeProtocol and solveInverse agree on feasibility and o
   assert.ok(Math.abs(a - b) <= tolerance, `iodine disagrees: optimizeProtocol ${a} gI vs solveInverse ${b} gI (tolerance ${tolerance} gI)`);
 });
 
-test("DEFAULT_CONSTRAINTS keeps the 70 kg reference ceiling of 22 gI", () => {
-  assert.equal(DEFAULT_CONSTRAINTS.maxIodineG, 22);
+// UI default path (PCCT + 325-375 band) across the scaling table: both searches
+// feasible, iodine within max(10%, 2 gI), and 110 kg no longer infeasible.
+test("scaling table (UI default path): 55/70/90/110 kg agree and 110 kg is feasible", () => {
+  const base = createDefaultInput();
+  for (const weightKg of [55, 70, 90, 110]) {
+    const input = { ...base, scenario: "ccta", evaluationId: "ccta", patient: { ...base.patient, weightKg } };
+    const protocol = optimizeProtocol(input, { targetHu: 350, minimumPlatformS: 4 });
+    const inverse = solveInverse({ patient: input.patient, scenario: "ccta", imagingId: input.imagingId });
+    assert.equal(inverse.feasible, true, `${weightKg} kg: the inverse must be feasible on the UI default path`);
+    const a = protocol.result.metrics.totalIodineG; const b = inverse.prediction.iodineG;
+    const tolerance = Math.max(0.10 * Math.max(a, b), 2);
+    assert.ok(Math.abs(a - b) <= tolerance, `${weightKg} kg: optimizeProtocol ${a} gI vs solveInverse ${b} gI (tolerance ${tolerance} gI)`);
+  }
+});
+
+test("DEFAULT_CONSTRAINTS omits the iodine cap so the weight-scaled fallback governs", () => {
+  assert.equal(DEFAULT_CONSTRAINTS.maxIodineG, undefined);
+  const solution = solveInverse({ patient: createDefaultInput().patient });
+  assert.equal(solution.constraints.maxIodineG, 22, "the 70 kg reference ceiling must still resolve to 22 gI");
 });

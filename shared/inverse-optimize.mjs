@@ -36,13 +36,35 @@ export const INVERSE_GATE = Object.freeze({
   minHitRate: 0.8      // standard-case-set feasibility rate
 });
 
-/** Default structured constraints (CCTA-like: 350-400 HU, >=4 s plateau, <=22 gI). */
-export const DEFAULT_CONSTRAINTS = Object.freeze({
-  huMin: 350, huMax: 400, minPlatformS: 4, maxIodineG: 22
-});
+/**
+ * Default structured constraints. Only the platform duration is a fixed default:
+ * the HU band is derived from the evaluation condition and the iodine ceiling
+ * from body weight, so neither is pinned here (a bare call must not silently
+ * reuse the 70 kg reference or a single imaging chain).
+ */
+export const DEFAULT_CONSTRAINTS = Object.freeze({ minPlatformS: 4 });
 
-/** Scenario -> imaging condition used for both the forward model and the surrogate. */
-const SCENARIO_IMAGING = Object.freeze({ ccta: "eid_wide_detector_120", ctpa: "eid_wide_detector_120" });
+/** The imaging condition a bare call uses: the default input's own imaging. */
+function defaultImagingId() { return createDefaultInput().imagingId; }
+
+/**
+ * Resolve the effective objective for one solve. The caller's explicit fields
+ * win; an omitted HU band falls back to the evaluation condition's own band
+ * (target ±25 HU where the condition declares none), and an omitted iodine cap
+ * falls back to the weight-scaled safety ceiling. optimizeProtocol resolves its
+ * band the same way, so the two searches share one feasibility band.
+ */
+function resolveObjective({ constraints, scenario, patient }) {
+  const evaluation = getEvaluationCondition(scenario);
+  const supplied = constraints ?? {};
+  const basePatient = patient ?? createDefaultInput().patient;
+  return parseObjective({
+    huMin: supplied.huMin ?? evaluation.minHu ?? evaluation.targetHu - 25,
+    huMax: supplied.huMax ?? evaluation.maxHu ?? evaluation.targetHu + 25,
+    minPlatformS: supplied.minPlatformS ?? DEFAULT_CONSTRAINTS.minPlatformS,
+    maxIodineG: supplied.maxIodineG ?? iodineCeilingG({ weightKg: basePatient.weightKg })
+  });
+}
 
 /**
  * Parse a structured objective. Prose (a string) is rejected: the design doc
@@ -60,8 +82,8 @@ export function parseObjective(objective) {
   return merged;
 }
 
-function huConversion({ scenario, weightKg }) {
-  const imaging = getImagingCondition(SCENARIO_IMAGING[scenario] ?? "eid_wide_detector_120");
+function huConversion({ imagingId, weightKg }) {
+  const imaging = getImagingCondition(imagingId ?? defaultImagingId());
   const attenuation = patientAttenuationFactor({ weightKg, detectorType: imaging.detectorType });
   return { imaging, attenuation, slopeHuPerMgI: imaging.huPerMgIMl };
 }
@@ -77,17 +99,17 @@ function candidateGrid() {
   return grid;
 }
 
-function buildInput(protocol, scenario, basePatient) {
+function buildInput(protocol, scenario, basePatient, imagingId) {
   return {
     ...createDefaultInput(), ...protocol,
     scenario, evaluationId: scenario,
-    imagingId: SCENARIO_IMAGING[scenario] ?? "eid_wide_detector_120",
+    imagingId: imagingId ?? defaultImagingId(),
     patient: { ...basePatient }
   };
 }
 
-function forwardEvaluate(protocol, scenario, basePatient, platformThresholdHu) {
-  const result = simulate(buildInput(protocol, scenario, basePatient));
+function forwardEvaluate(protocol, scenario, basePatient, platformThresholdHu, imagingId) {
+  const result = simulate(buildInput(protocol, scenario, basePatient, imagingId));
   const pressureOk = result.metrics.contrastPressure.totalPsi <= PRESSURE_LIMIT_PSI + 1e-5;
   // Plateau duration is measured against the OBJECTIVE's lower bound, not the
   // evaluation condition's fixed display target: the objective says "hold the
@@ -102,8 +124,8 @@ function forwardEvaluate(protocol, scenario, basePatient, platformThresholdHu) {
   };
 }
 
-function surrogatePeakHu(surrogate, protocol, scenario, basePatient, conversion) {
-  const features = featuresFromInput(buildInput(protocol, scenario, basePatient));
+function surrogatePeakHu(surrogate, protocol, scenario, basePatient, conversion, imagingId) {
+  const features = featuresFromInput(buildInput(protocol, scenario, basePatient, imagingId));
   const prediction = surrogatePredict(surrogate, features);
   const peakHu = prediction.peakMgMl * conversion.slopeHuPerMgI * conversion.attenuation;
   return {
@@ -122,12 +144,12 @@ function surrogatePeakHu(surrogate, protocol, scenario, basePatient, conversion)
  * round budget rather than stopping at the first feasible hit. Returns a
  * protocol + prediction + CI, or an explicit infeasible report.
  */
-export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRounds, scenario = "ccta", patient = null, surrogate = null, agentId = null } = {}) {
+export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRounds, scenario = "ccta", patient = null, surrogate = null, agentId = null, imagingId = null } = {}) {
   const basePatient = patient ?? createDefaultInput().patient;
-  const suppliedConstraints = constraints ?? DEFAULT_CONSTRAINTS;
-  // A caller's explicit cap wins (standard cases preserve their fixed caps).
-  // Omitting it opts into the shared weight-scaled safety ceiling.
-  const c = parseObjective({ ...suppliedConstraints, maxIodineG: suppliedConstraints.maxIodineG ?? iodineCeilingG({ weightKg: basePatient.weightKg }) });
+  const selectedImagingId = imagingId ?? defaultImagingId();
+  // Explicit constraint fields win (standard cases keep their fixed caps and
+  // bands); the rest resolve from the evaluation condition and body weight.
+  const c = resolveObjective({ constraints, scenario, patient: basePatient });
   const selectedAgentId = agentId ?? createDefaultInput().agentId;
   const selectedAgent = CONTRAST_AGENTS[selectedAgentId];
   if (!selectedAgent) throw new Error(`Unknown contrast agent: ${selectedAgentId}`);
@@ -136,7 +158,7 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
   const iodineMgMl = Object.values(selectedAgent).find((value) => typeof value === "number" && value >= 250 && value <= 450);
   if (!Number.isFinite(iodineMgMl)) throw new Error(`No iodine concentration available for ${selectedAgentId}`);
   const model = surrogate ?? getDefaultSurrogate();
-  const conversion = huConversion({ scenario, weightKg: basePatient.weightKg });
+  const conversion = huConversion({ imagingId: selectedImagingId, weightKg: basePatient.weightKg });
   const maxRounds = Math.min(rounds, INVERSE_GATE.maxRounds);
   const grid = candidateGrid().map((protocol) => ({ ...protocol, agentId: selectedAgentId }));
 
@@ -148,19 +170,25 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
   for (let round = 1; round <= maxRounds && remaining.length > 0; round += 1) {
     // Inner search (surrogate): score every remaining candidate, pick the best.
     const scored = remaining.map((protocol, index) => {
-      const s = surrogatePeakHu(model, protocol, scenario, basePatient, conversion);
+      const s = surrogatePeakHu(model, protocol, scenario, basePatient, conversion, selectedImagingId);
       const inBand = s.peakHu >= c.huMin && s.peakHu <= c.huMax;
       const iodineOk = protocol.contrastVolumeMl * iodineMgMl / 1000 <= c.maxIodineG + 1e-9;
-      // Prefer feasible-and-low-iodine; otherwise the closest to the band.
+      // Feasibility needs the HU band AND a >=N s plateau. The plateau grows with
+      // the peak, so inside the band the search must rank toward the upper band
+      // edge; ranking by smallest volume would minimize the plateau and miss
+      // feasible protocols. Iodine stays a minor tiebreak so the outer loop still
+      // reports the least-iodine feasible protocol; out of band, band distance
+      // dominates so the search still walks toward the band.
       const bandDistance = s.peakHu < c.huMin ? c.huMin - s.peakHu : (s.peakHu > c.huMax ? s.peakHu - c.huMax : 0);
-      const score = (inBand ? 0 : 1e6) + (iodineOk ? 0 : 1e5) + protocol.contrastVolumeMl * 10 + bandDistance;
+      const plateauRank = inBand ? c.huMax - s.peakHu : 0;
+      const score = (inBand ? 0 : 1e6 + bandDistance * 1e3) + (iodineOk ? 0 : 1e5) + plateauRank + protocol.contrastVolumeMl * 0.01;
       return { protocol, index, score, surrogate: s, inBand, iodineOk };
     }).sort((a, b) => a.score - b.score);
 
     const pick = scored[0];
     remaining.splice(remaining.indexOf(pick.protocol), 1);
     // Outer recheck (authoritative 0D forward model).
-    const forward = forwardEvaluate(pick.protocol, scenario, basePatient, c.huMin);
+    const forward = forwardEvaluate(pick.protocol, scenario, basePatient, c.huMin, selectedImagingId);
     const feasible = forward.peakHu >= c.huMin && forward.peakHu <= c.huMax
       && forward.platformS >= c.minPlatformS - 1e-9
       && forward.iodineG <= c.maxIodineG + 1e-9
@@ -175,7 +203,7 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
 
   const z = 1.96;
   if (bestFeasible) {
-    const s = surrogatePeakHu(model, bestFeasible.protocol, scenario, basePatient, conversion);
+    const s = surrogatePeakHu(model, bestFeasible.protocol, scenario, basePatient, conversion, selectedImagingId);
     const relSigma = Math.max(s.relSigma, 1e-4);
     return {
       feasible: true, protocol: bestFeasible.protocol,
@@ -190,11 +218,11 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
         }
       },
       roundsUsed: bestFeasible.round,
-      constraints: c, history
+      imagingId: selectedImagingId, constraints: c, history
     };
   }
 
-  const near = nearest ?? { protocol: grid[0], forward: forwardEvaluate(grid[0], scenario, basePatient, c.huMin), bandDistance: Infinity };
+  const near = nearest ?? { protocol: grid[0], forward: forwardEvaluate(grid[0], scenario, basePatient, c.huMin, selectedImagingId), bandDistance: Infinity };
   return {
     feasible: false,
     reason: `No protocol in the allowed grid reaches ${c.huMin}-${c.huMax} HU with a >=${c.minPlatformS} s plateau and <=${c.maxIodineG} gI within ${maxRounds} rounds.`,
@@ -202,7 +230,7 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
       protocol: near.protocol, peakHu: near.forward.peakHu, platformS: near.forward.platformS,
       iodineG: near.forward.iodineG, bandDistanceHu: near.bandDistance
     },
-    roundsUsed: history.length, constraints: c, history
+    roundsUsed: history.length, imagingId: selectedImagingId, constraints: c, history
   };
 }
 
@@ -210,10 +238,11 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
 export function verifyWithForward(solution) {
   const scenario = solution.constraints ? (solution.protocol?.scenario ?? solution.scenario ?? "ccta") : (solution.scenario ?? "ccta");
   const patient = solution.patient ?? createDefaultInput().patient;
-  const forward = forwardEvaluate(solution.protocol, scenario, patient);
+  const imagingId = solution.imagingId ?? defaultImagingId();
+  const forward = forwardEvaluate(solution.protocol, scenario, patient, undefined, imagingId);
   const model = getDefaultSurrogate();
-  const conversion = huConversion({ scenario, weightKg: patient.weightKg });
-  const surrogate = surrogatePeakHu(model, solution.protocol, scenario, patient, conversion);
+  const conversion = huConversion({ imagingId, weightKg: patient.weightKg });
+  const surrogate = surrogatePeakHu(model, solution.protocol, scenario, patient, conversion, imagingId);
   const relErr = surrogate.peakHu > 0 ? Math.abs(surrogate.peakHu - forward.peakHu) / forward.peakHu : 0;
   return {
     forwardPeakHu: forward.peakHu, forwardPlatformS: forward.platformS, forwardIodineG: forward.iodineG,
@@ -241,10 +270,10 @@ export const STANDARD_CASES = Object.freeze([
  * Run the standard case set and summarize the rolling gate: hit rate, max rounds
  * used, and the iodine saving vs the default protocol baseline.
  */
-export function runStandardCaseSet({ cases = STANDARD_CASES, baselineIodineG = 22.2 } = {}) {
+export function runStandardCaseSet({ cases = STANDARD_CASES, baselineIodineG = 22.2, imagingId = null } = {}) {
   const solutions = cases.map((testCase) => ({
     id: testCase.id,
-    solution: solveInverse({ constraints: testCase.constraints, scenario: testCase.scenario })
+    solution: solveInverse({ constraints: testCase.constraints, scenario: testCase.scenario, imagingId })
   }));
   const reachable = cases.filter((c) => c.constraints.huMin < 5000);
   const reachableSolutions = solutions.filter((s) => reachable.some((c) => c.id === s.id));
@@ -263,8 +292,8 @@ export function runStandardCaseSet({ cases = STANDARD_CASES, baselineIodineG = 2
 }
 
 /** The full inverse-optimization report (deterministic). */
-export function buildInverseReport() {
-  const standardCaseSet = runStandardCaseSet();
+export function buildInverseReport({ imagingId = null } = {}) {
+  const standardCaseSet = runStandardCaseSet({ imagingId });
   const solutions = standardCaseSet.solutions.map(({ id, solution }) => ({
     id,
     feasible: solution.feasible,

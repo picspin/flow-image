@@ -622,7 +622,7 @@ function renderP5Panel() {
 // FNO + residual U-Net 3D field surrogate.
 function renderP3Panel() {
   let report;
-  try { report = buildP3Report(); } catch (error) { $("p3-surrogate").innerHTML = `<p class="p2-boundary">${t("panel.error")}</p>`; console.error("P3 panel failed to build", error); return; }
+  try { report = buildP3Report({ imagingId: selectedImagingId() }); } catch (error) { $("p3-surrogate").innerHTML = `<p class="p2-boundary">${t("panel.error")}</p>`; console.error("P3 panel failed to build", error); return; }
 
   $("p3-surrogate").innerHTML = [
     figure(t("p3.gatePeakErr"), `${(report.surrogate.heldOut.maxPeakRelErr * 100).toFixed(1)}% ${t("p3.gatePeakLimit")}`),

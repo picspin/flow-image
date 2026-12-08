@@ -11,9 +11,12 @@ test("the inverse version, gate, and default constraints are pinned", () => {
   assert.equal(INVERSE_VERSION, "p3-inverse-v1");
   assert.equal(INVERSE_GATE.maxRounds, 20, "the design gate is 20 rounds");
   assert.ok(INVERSE_GATE.minHitRate > 0 && INVERSE_GATE.minHitRate <= 1);
-  assert.ok(DEFAULT_CONSTRAINTS.huMin < DEFAULT_CONSTRAINTS.huMax);
+  // The HU band and the iodine ceiling are resolved per call (from the
+  // evaluation condition and body weight), so only the plateau default is pinned
+  // here. The band/ceiling contract is pinned in test/weight-scaling.test.js.
   assert.ok(DEFAULT_CONSTRAINTS.minPlatformS > 0);
-  assert.ok(DEFAULT_CONSTRAINTS.maxIodineG > 0);
+  assert.equal(DEFAULT_CONSTRAINTS.huMin, undefined);
+  assert.equal(DEFAULT_CONSTRAINTS.maxIodineG, undefined);
 });
 
 test("parseObjective accepts a structured objective and rejects prose", () => {

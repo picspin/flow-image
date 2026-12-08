@@ -33,9 +33,9 @@ export const P3_REPORT_VERSION = "p3-pipeline-v1";
  * The full P3 report. Returns every P3 deliverable's result plus the explicit
  * boundary against the containerized 3D solve.
  */
-export function buildP3Report() {
+export function buildP3Report({ imagingId = null } = {}) {
   const surrogate = getDefaultSurrogate();
-  const inverse = buildInverseReport();
+  const inverse = buildInverseReport({ imagingId });
   const calibration = calibrationReport();
   const fieldSurrogate = fieldSurrogateReport();
   const acquisition = buildAcquisitionSection();

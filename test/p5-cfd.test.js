@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // P5 verify-loop sentinels. These were intentionally written before the
 // container contract and real-CFD receipt implementation.
@@ -90,8 +92,8 @@ test("P5 real-field surrogate seam is explicit and analytic comparison is report
 
 test("P5 keeps the frozen P1/P2 HU baselines untouched", () => {
   const result = buildReferenceCase();
-  assert.equal(result.regression.p1PcctCdte70PeakHu, 588.6087);
-  assert.equal(result.regression.p1Eid80PeakHu, 742.5214);
+  assert.equal(result.regression.p1PcctCdte70PeakHu, 505.5084);
+  assert.equal(result.regression.p1Eid80PeakHu, 700.7421);
   assert.equal(result.id, CFD_REFERENCE_CASE_ID);
 });
 
@@ -103,6 +105,19 @@ test("P5 real receipt requires finite mesh and solver evidence", () => {
   assert.ok(Number.isFinite(result.solver.finalResidual));
   assert.ok(result.solver.iterations > 0, "real receipt must report solver time steps, not TEC samples");
   assert.equal(evaluateSolverConvergence({ ...result.solver, finalResidual: undefined, converged: true }).pass, false, "missing residual must fail");
+});
+
+test("P5 promoted browser artifacts are byte-identical copies of the validated container receipts", () => {
+  const root = new URL("../", import.meta.url);
+  const pairs = [
+    ["container/p5/case/0/inlet-aif.table", "web/p5/inlet-aif.table"],
+    ["container/p5/reference-run/receipt.json", "web/p5/receipt.json"],
+    ["container/p5/reference-run/cfd-tec.csv", "web/p5/cfd-tec.csv"],
+    ["container/p5/reference-run-2/receipt.json", "web/p5/receipt-run2.json"]
+  ];
+  for (const [containerPath, webPath] of pairs) {
+    assert.equal(readFileSync(fileURLToPath(new URL(containerPath, root)), "utf8"), readFileSync(fileURLToPath(new URL(webPath, root)), "utf8"), `${webPath} must be promoted from ${containerPath}`);
+  }
 });
 
 test("P5 committed inlet table matches the CCTA 0D AIF", () => {

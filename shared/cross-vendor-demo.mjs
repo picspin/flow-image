@@ -28,7 +28,7 @@ export function fixedDemoInput(overrides = {}) {
     scenario: "ccta", evaluationId: "ccta", imagingId: "eid_wide_detector_120",
     agentId: "ultravist_370", temperatureC: 37, rateMlS: 5,
     contrastVolumeMl: 60, salineVolumeMl: 30,
-    patient: { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics", measuredCoLMin: null, cbvBasis: "LBW" },
+    patient: { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics", measuredCoLMin: null, cbvBasis: "TBW" },
     ...overrides
   };
 }

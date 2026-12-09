@@ -7,11 +7,12 @@
  * 明确报不可行与最近可行解，不硬凑."
  *
  * Two-layer structure implemented here:
- *   1. INNER SEARCH (fast): a deterministic Bayesian-optimization-style loop that
- *      proposes the next protocol using the millisecond 0D surrogate.
- *   2. OUTER RECHECK (authoritative): the proposal is evaluated with the full 0D
- *      forward model (`simulate`), which is the first recheck available locally.
- *      The offline 3D CFD recheck is the second compute layer and is not run here.
+ *   1. SURROGATE LAYER (fast): a deterministic rank and uncertainty estimate over
+ *      the shared candidate lattice. It remains a diagnostic/CI aid only.
+ *   2. AUTHORITATIVE LAYER: `optimizeProtocol()` exhaustively evaluates that same
+ *      lattice with the full 0D forward model and makes the reported feasibility
+ *      and least-iodine decision. The offline 3D CFD recheck is the second compute
+ *      layer and is not run here.
  *
  * The objective/constraints are declared as a STRUCTURED object (HU band, platform
  * duration, iodine ceiling). Prose is rejected — the design doc requires the
@@ -24,7 +25,11 @@
  * CALIBRATION WARNING: HU here inherits the illustrative placeholder calibration.
  */
 
-import { CONTRAST_AGENTS, simulate, createDefaultInput, iodineCeilingG, PRESSURE_LIMIT_PSI } from "./zero-d.mjs";
+import {
+  CONTRAST_AGENTS, simulate, createDefaultInput, iodineCeilingG, PRESSURE_LIMIT_PSI,
+  CONTRAST_VOLUME_MIN_ML, CONTRAST_VOLUME_MAX_ML, CONTRAST_VOLUME_STEP_ML,
+  PROTOCOL_RATE_GRID_ML_S, PROTOCOL_EVALUATION_DURATION_S, optimizeProtocol
+} from "./zero-d.mjs";
 import { CALIBRATION_STATUS, getImagingCondition, getEvaluationCondition, patientAttenuationFactor } from "./imaging.mjs";
 import { getDefaultSurrogate, featuresFromInput, surrogatePredict, SURROGATE_GATE } from "./surrogate.mjs";
 
@@ -91,9 +96,9 @@ function huConversion({ imagingId, weightKg }) {
 /** Candidate protocol grid the inner search draws from (within the surrogate domain). */
 function candidateGrid() {
   const grid = [];
-  for (let rate = 2.5; rate <= 6 + 1e-9; rate += 0.5) {
-    for (let volume = 20; volume <= 90; volume += 1) {
-      grid.push({ rateMlS: Number(rate.toFixed(2)), contrastVolumeMl: volume, salineVolumeMl: 30 });
+  for (const rateMlS of PROTOCOL_RATE_GRID_ML_S) {
+    for (let contrastVolumeMl = CONTRAST_VOLUME_MIN_ML; contrastVolumeMl <= CONTRAST_VOLUME_MAX_ML; contrastVolumeMl += CONTRAST_VOLUME_STEP_ML) {
+      grid.push({ rateMlS, contrastVolumeMl, salineVolumeMl: 30 });
     }
   }
   return grid;
@@ -104,6 +109,7 @@ function buildInput(protocol, scenario, basePatient, imagingId) {
     ...createDefaultInput(), ...protocol,
     scenario, evaluationId: scenario,
     imagingId: imagingId ?? defaultImagingId(),
+    durationS: PROTOCOL_EVALUATION_DURATION_S,
     patient: { ...basePatient }
   };
 }
@@ -138,11 +144,12 @@ function surrogatePeakHu(surrogate, protocol, scenario, basePatient, conversion,
 }
 
 /**
- * Solve one inverse problem. The inner search uses the surrogate to rank
- * candidates; each round evaluates ONE proposal with the authoritative 0D
- * forward model. It retains the least-iodine feasible proposal within the
- * round budget rather than stopping at the first feasible hit. Returns a
- * protocol + prediction + CI, or an explicit infeasible report.
+ * Solve one inverse problem. The surrogate ranks a bounded diagnostic trace, but
+ * the reported answer is the least-iodine forward-feasible member of the complete
+ * shared lattice selected by `optimizeProtocol()`. This prevents an untrained
+ * anatomy or a surrogate-ranking error from changing feasibility or dose. Returns
+ * a protocol + forward prediction + surrogate-derived CI, or an explicit
+ * infeasible report.
  */
 export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRounds, scenario = "ccta", patient = null, surrogate = null, agentId = null, imagingId = null } = {}) {
   const basePatient = patient ?? createDefaultInput().patient;
@@ -162,75 +169,103 @@ export function solveInverse({ constraints = null, rounds = INVERSE_GATE.maxRoun
   const maxRounds = Math.min(rounds, INVERSE_GATE.maxRounds);
   const grid = candidateGrid().map((protocol) => ({ ...protocol, agentId: selectedAgentId }));
 
-  const remaining = [...grid];
-  const history = [];
-  let bestFeasible = null;
-  let nearest = null;
+  // The surrogate remains a fast proposal/uncertainty layer, but it cannot decide
+  // the reported protocol. Every scenario shares the exact discrete forward grid
+  // with the UI search, so a surrogate ranking error cannot hide a lower-iodine
+  // forward-feasible protocol (notably in head-neck and liver extensions).
+  const ranked = grid.map((protocol, index) => {
+    const surrogate = surrogatePeakHu(model, protocol, scenario, basePatient, conversion, selectedImagingId);
+    const bandDistance = surrogate.peakHu < c.huMin
+      ? c.huMin - surrogate.peakHu
+      : (surrogate.peakHu > c.huMax ? surrogate.peakHu - c.huMax : 0);
+    return { protocol, index, surrogate, bandDistance };
+  }).sort((a, b) => a.bandDistance - b.bandDistance
+    || a.protocol.contrastVolumeMl - b.protocol.contrastVolumeMl
+    || a.protocol.rateMlS - b.protocol.rateMlS);
 
-  for (let round = 1; round <= maxRounds && remaining.length > 0; round += 1) {
-    // Inner search (surrogate): score every remaining candidate, pick the best.
-    const scored = remaining.map((protocol, index) => {
-      const s = surrogatePeakHu(model, protocol, scenario, basePatient, conversion, selectedImagingId);
-      const inBand = s.peakHu >= c.huMin && s.peakHu <= c.huMax;
-      const iodineOk = protocol.contrastVolumeMl * iodineMgMl / 1000 <= c.maxIodineG + 1e-9;
-      // Feasibility needs the HU band AND a >=N s plateau. The plateau grows with
-      // the peak, so inside the band the search must rank toward the upper band
-      // edge; ranking by smallest volume would minimize the plateau and miss
-      // feasible protocols. Iodine stays a minor tiebreak so the outer loop still
-      // reports the least-iodine feasible protocol; out of band, band distance
-      // dominates so the search still walks toward the band.
-      const bandDistance = s.peakHu < c.huMin ? c.huMin - s.peakHu : (s.peakHu > c.huMax ? s.peakHu - c.huMax : 0);
-      const plateauRank = inBand ? c.huMax - s.peakHu : 0;
-      const score = (inBand ? 0 : 1e6 + bandDistance * 1e3) + (iodineOk ? 0 : 1e5) + plateauRank + protocol.contrastVolumeMl * 0.01;
-      return { protocol, index, score, surrogate: s, inBand, iodineOk };
-    }).sort((a, b) => a.score - b.score);
-
-    const pick = scored[0];
-    remaining.splice(remaining.indexOf(pick.protocol), 1);
-    // Outer recheck (authoritative 0D forward model).
-    const forward = forwardEvaluate(pick.protocol, scenario, basePatient, c.huMin, selectedImagingId);
+  // Preserve the bounded P3 proposal trace for diagnostics and CI calibration.
+  // It is deliberately not used as a feasibility witness.
+  const history = ranked.slice(0, maxRounds).map((candidate, index) => {
+    const forward = forwardEvaluate(candidate.protocol, scenario, basePatient, c.huMin, selectedImagingId);
     const feasible = forward.peakHu >= c.huMin && forward.peakHu <= c.huMax
       && forward.platformS >= c.minPlatformS - 1e-9
       && forward.iodineG <= c.maxIodineG + 1e-9
       && forward.pressureOk;
-    const record = { round, protocol: pick.protocol, forward, feasible };
-    history.push(record);
+    return { round: index + 1, protocol: candidate.protocol, forward, feasible, surrogate: candidate.surrogate };
+  });
 
-    const bandDistance = forward.peakHu < c.huMin ? c.huMin - forward.peakHu : (forward.peakHu > c.huMax ? forward.peakHu - c.huMax : 0);
-    if (!nearest || bandDistance < nearest.bandDistance) nearest = { protocol: pick.protocol, forward, bandDistance };
-    if (feasible && (!bestFeasible || forward.iodineG < bestFeasible.forward.iodineG)) bestFeasible = record;
-  }
-
+  // This is the canonical authoritative decision. The explicit target is supplied
+  // only to retain optimizeProtocol's public call contract; feasibility derives
+  // from the same evaluation band as resolveObjective above.
+  const canonical = optimizeProtocol(
+    buildInput({ agentId: selectedAgentId }, scenario, basePatient, selectedImagingId),
+    {
+      targetHu: getEvaluationCondition(scenario).targetHu,
+      huMin: c.huMin,
+      huMax: c.huMax,
+      minimumPlatformS: c.minPlatformS,
+      maxIodineG: c.maxIodineG
+    }
+  );
+  const canonicalProtocol = canonical?.result?.input
+    ? {
+        rateMlS: canonical.result.input.rateMlS,
+        contrastVolumeMl: canonical.result.input.contrastVolumeMl,
+        salineVolumeMl: canonical.result.input.salineVolumeMl,
+        agentId: selectedAgentId
+      }
+    : null;
+  const canonicalForward = canonicalProtocol
+    ? forwardEvaluate(canonicalProtocol, scenario, basePatient, c.huMin, selectedImagingId)
+    : null;
+  const canonicalFeasible = Boolean(canonical?.feasible && canonicalForward);
   const z = 1.96;
-  if (bestFeasible) {
-    const s = surrogatePeakHu(model, bestFeasible.protocol, scenario, basePatient, conversion, selectedImagingId);
+
+  if (canonicalFeasible) {
+    const s = surrogatePeakHu(model, canonicalProtocol, scenario, basePatient, conversion, selectedImagingId);
     const relSigma = Math.max(s.relSigma, 1e-4);
     return {
-      feasible: true, protocol: bestFeasible.protocol,
+      feasible: true, protocol: canonicalProtocol,
       prediction: {
-        peakHu: bestFeasible.forward.peakHu, peakRoiMgMl: bestFeasible.forward.peakRoiMgMl,
-        platformS: bestFeasible.forward.platformS, iodineG: bestFeasible.forward.iodineG,
-        pressurePsi: bestFeasible.forward.pressurePsi,
+        peakHu: canonicalForward.peakHu, peakRoiMgMl: canonicalForward.peakRoiMgMl,
+        platformS: canonicalForward.platformS, iodineG: canonicalForward.iodineG,
+        pressurePsi: canonicalForward.pressurePsi,
         ci: {
-          lowHu: bestFeasible.forward.peakHu * (1 - z * relSigma),
-          highHu: bestFeasible.forward.peakHu * (1 + z * relSigma),
+          lowHu: canonicalForward.peakHu * (1 - z * relSigma),
+          highHu: canonicalForward.peakHu * (1 + z * relSigma),
           relativeSigma: relSigma
         }
       },
-      roundsUsed: bestFeasible.round,
-      imagingId: selectedImagingId, constraints: c, history
+      roundsUsed: history.length,
+      scenario, patient: { ...basePatient }, imagingId: selectedImagingId, constraints: c, history
     };
   }
 
-  const near = nearest ?? { protocol: grid[0], forward: forwardEvaluate(grid[0], scenario, basePatient, c.huMin, selectedImagingId), bandDistance: Infinity };
+  const nearest = canonicalProtocol && canonicalForward
+    ? {
+        protocol: canonicalProtocol,
+        forward: canonicalForward,
+        bandDistance: canonicalForward.peakHu < c.huMin
+          ? c.huMin - canonicalForward.peakHu
+          : (canonicalForward.peakHu > c.huMax ? canonicalForward.peakHu - c.huMax : 0)
+      }
+    : history.reduce((best, record) => {
+        const bandDistance = record.forward.peakHu < c.huMin
+          ? c.huMin - record.forward.peakHu
+          : (record.forward.peakHu > c.huMax ? record.forward.peakHu - c.huMax : 0);
+        return !best || bandDistance < best.bandDistance
+          ? { protocol: record.protocol, forward: record.forward, bandDistance }
+          : best;
+      }, null)
+      ?? { protocol: grid[0], forward: forwardEvaluate(grid[0], scenario, basePatient, c.huMin, selectedImagingId), bandDistance: Infinity };
   return {
     feasible: false,
-    reason: `No protocol in the allowed grid reaches ${c.huMin}-${c.huMax} HU with a >=${c.minPlatformS} s plateau and <=${c.maxIodineG} gI within ${maxRounds} rounds.`,
+    reason: `No protocol in the allowed grid reaches ${c.huMin}-${c.huMax} HU with a >=${c.minPlatformS} s plateau and <=${c.maxIodineG} gI.`,
     nearestFeasible: {
-      protocol: near.protocol, peakHu: near.forward.peakHu, platformS: near.forward.platformS,
-      iodineG: near.forward.iodineG, bandDistanceHu: near.bandDistance
+      protocol: nearest.protocol, peakHu: nearest.forward.peakHu, platformS: nearest.forward.platformS,
+      iodineG: nearest.forward.iodineG, bandDistanceHu: nearest.bandDistance
     },
-    roundsUsed: history.length, imagingId: selectedImagingId, constraints: c, history
+    roundsUsed: history.length, scenario, patient: { ...basePatient }, imagingId: selectedImagingId, constraints: c, history
   };
 }
 
@@ -239,7 +274,7 @@ export function verifyWithForward(solution) {
   const scenario = solution.constraints ? (solution.protocol?.scenario ?? solution.scenario ?? "ccta") : (solution.scenario ?? "ccta");
   const patient = solution.patient ?? createDefaultInput().patient;
   const imagingId = solution.imagingId ?? defaultImagingId();
-  const forward = forwardEvaluate(solution.protocol, scenario, patient, undefined, imagingId);
+  const forward = forwardEvaluate(solution.protocol, scenario, patient, solution.constraints?.huMin, imagingId);
   const model = getDefaultSurrogate();
   const conversion = huConversion({ imagingId, weightKg: patient.weightKg });
   const surrogate = surrogatePeakHu(model, solution.protocol, scenario, patient, conversion, imagingId);
@@ -307,7 +342,7 @@ export function buildInverseReport({ imagingId = null } = {}) {
     metadata: {
       researchOnly: true, version: INVERSE_VERSION, deliverable: "p3_inverse_optimization",
       calibrationStatus: CALIBRATION_STATUS,
-      boundary: "Inner search runs on the fast 0D surrogate; the outer recheck is the 0D forward model. The offline 3D CFD recheck is the second compute layer and is not run here. HU values are illustrative placeholders."
+      boundary: "The surrogate supplies ranking diagnostics and a confidence interval; the complete shared 0D forward lattice makes the feasibility and least-iodine decision. The offline 3D CFD recheck is the second compute layer and is not run here. HU values are illustrative placeholders."
     },
     standardCaseSet: {
       caseCount: standardCaseSet.caseCount, reachableCount: standardCaseSet.reachableCount,

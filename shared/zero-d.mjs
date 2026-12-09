@@ -300,7 +300,7 @@ export function leanBodyWeightKg({ sex, heightCm, weightKg }) {
   // James can turn over before Boer reaches its peak. Bridge the transition
   // with a positive-slope envelope until the increasing Boer branch catches up.
   // This keeps the hybrid curve strictly increasing over 40–150 kg, including
-  // fractional weights, without using TBW as the CBV basis.
+  // fractional weights, independent of which CBV basis the caller selects.
   if (weightKg >= 40 && weightKg <= 150 && method === "boer") {
     const [linear, quadratic] = sex === "female" ? [1.07, 148] : [1.10, 128];
     const turnoverWeightKg = linear * (heightCm ** 2) / (2 * quadratic);
@@ -322,24 +322,42 @@ export function bodySurfaceAreaM2({ heightCm, weightKg }) {
   return Math.sqrt((heightCm * weightKg) / 3600); // Mosteller
 }
 
-export function estimateCentralBloodVolumeMl({ cbvBasis, sex, heightCm, weightKg }) {
+// Bae's contrast-enhancement model records a 5.0 L whole-blood and 40 L
+// total-body-water reference for a 70 kg adult (US 5,583,902). This engine's
+// `centralBloodVolumeMl` is instead the central four-compartment model pool.
+// The approved TBW basis therefore retains the model's 15 mL/kg central-pool
+// coefficient while making the patient-size quantity explicitly TBW. It does
+// not claim that 15 mL/kg is Bae's whole-blood coefficient (which is 125 mL/kg)
+// or that it is a clinical central-blood-volume measurement.
+export const BAE_TBW_CENTRAL_POOL_ML_PER_KG = 15.0;
+
+export function estimateCentralBloodVolumeMl({ cbvBasis = "TBW", sex, heightCm, weightKg }) {
   const lbw = leanBodyWeightKg({ sex, heightCm, weightKg });
   const bsa = bodySurfaceAreaM2({ heightCm, weightKg });
-  // Explicit LBW/BSA basis only. These are research model parameterizations, not TBW scaling.
+  if (cbvBasis === "TBW") return BAE_TBW_CENTRAL_POOL_ML_PER_KG * weightKg;
   if (cbvBasis === "LBW") return 15.0 * lbw;
   if (cbvBasis === "BSA") return 650 * bsa;
-  throw new Error("cbvBasis must be LBW or BSA; TBW is not permitted.");
+  throw new Error("cbvBasis must be TBW, LBW, or BSA.");
 }
 
+// Bae's patient-habitus fallback is the Guyton-style allometric relation
+// CO = 36.36 × H(in)^0.725 × W(lb)^0.425 mL/min, followed by Bae's age term
+// CO = 6500 × (1 - 0.008 × (age - 30)) mL/min for age above 30. We combine
+// the terms as an L1 demographic prior; measured and test-bolus CO remain
+// authoritative and bypass it. LVOT×VTI is documented as a future L2 source,
+// not implemented without contemporaneous ultrasound measurements.
 export function estimateCoLMin({ heightCm, weightKg, ageY, sex, heartRateBpm, coSource, measuredCoLMin }) {
   if (coSource === "measured" || coSource === "test_bolus_calibrated") {
     assertFinite(measuredCoLMin, "measuredCoLMin");
     return measuredCoLMin;
   }
-  const bsa = bodySurfaceAreaM2({ heightCm, weightKg });
-  const sexAdjustment = sex === "female" ? -0.08 : 0;
-  // Deliberately conservative L1 fallback. Source tag makes this estimate visible downstream.
-  return clamp(2.7 * bsa * (1 - 0.002 * Math.max(0, ageY - 40)) * (1 + 0.001 * (heartRateBpm - 70)) + sexAdjustment, 2.5, 8.5);
+  [heightCm, weightKg, ageY].forEach((value, index) => assertFinite(value, `Bae CO parameter ${index}`));
+  if (heightCm <= 0 || weightKg <= 0 || ageY <= 0) throw new Error("Height, weight, and age must be positive for Bae CO.");
+  const heightIn = heightCm / 2.54;
+  const weightLb = weightKg * 2.2046226218;
+  const habitusMlMin = 36.36 * heightIn ** 0.725 * weightLb ** 0.425;
+  const ageFactor = ageY > 30 ? 1 - 0.008 * (ageY - 30) : 1;
+  return clamp(habitusMlMin * ageFactor / 1000, 2.5, 8.5);
 }
 
 function transportStep(massMg, volumeMl, flowMlS, incomingMassFluxMgS, dtS) {
@@ -434,6 +452,12 @@ function buildPhasePlan(input, contrastProps) {
 export const CONTRAST_VOLUME_STEP_ML = 1;
 export const CONTRAST_VOLUME_MIN_ML = 20;
 export const CONTRAST_VOLUME_MAX_ML = 90;
+// One protocol-rate lattice for UI optimization and inverse search. The UI may
+// accept an arbitrary preview rate, but every optimized candidate is drawn from
+// this discrete shared grid so differential comparisons cannot drift by search
+// space alone.
+export const PROTOCOL_RATE_GRID_ML_S = Object.freeze([3, 3.5, 4, 4.5, 5, 5.5, 6]);
+export const PROTOCOL_EVALUATION_DURATION_S = 70;
 export function isContrastVolumeStep(volumeMl) {
   return Number.isFinite(volumeMl)
     && volumeMl >= CONTRAST_VOLUME_MIN_ML
@@ -445,7 +469,7 @@ export function createDefaultInput() {
   return {
     scenario: "ccta", agentId: "ultravist_370", temperatureC: 37, rateMlS: 5,
     contrastVolumeMl: 60, salineVolumeMl: 30, catheter: CATHETERS["20G"], extension: EXTENSION_DEFAULT,
-    patient: { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics", measuredCoLMin: null, cbvBasis: "LBW" },
+    patient: { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics", measuredCoLMin: null, cbvBasis: "TBW" },
     imagingId: "pcct_cdte_70", evaluationId: "ccta", durationS: 65, timestepS: 0.25
   };
 }
@@ -567,23 +591,31 @@ export function simulate(input = createDefaultInput()) {
   };
 }
 
-export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90 } = {}) {
+export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90, maxIodineG = null, huMin: requestedHuMin = null, huMax: requestedHuMax = null } = {}) {
   const candidates = [];
   const upperContrastVolumeMl = Math.min(CONTRAST_VOLUME_MAX_ML, maxContrastVolumeMl);
+  // Mirror inverse safety semantics: an explicit caller cap wins; otherwise the
+  // same patient-weight cap governs both discrete searches.
+  const resolvedMaxIodineG = maxIodineG ?? iodineCeilingG({ weightKg: baseInput.patient?.weightKg ?? createDefaultInput().patient.weightKg });
   const evaluation = getEvaluationCondition(baseInput.evaluationId ?? baseInput.scenario ?? "ccta");
   const resolvedTargetHu = targetHu ?? evaluation.targetHu;
-  // Use an evaluation condition's declared clinical band when available;
-  // legacy conditions only declare a target, so their feasible band is target ±25 HU.
-  const huMin = evaluation.minHu ?? resolvedTargetHu - 25;
-  const huMax = evaluation.maxHu ?? resolvedTargetHu + 25;
-  for (const rateMlS of [3, 3.5, 4, 4.5, 5, 5.5, 6]) {
+  // Explicit bounds let the canonical inverse path preserve a caller-declared
+  // structured objective. With none supplied, retain the evaluation condition's
+  // declared band (or target +/- 25 HU) used by the UI.
+  const huMin = requestedHuMin ?? evaluation.minHu ?? resolvedTargetHu - 25;
+  const huMax = requestedHuMax ?? evaluation.maxHu ?? resolvedTargetHu + 25;
+  if (!(Number.isFinite(huMin) && Number.isFinite(huMax) && huMin < huMax)) {
+    throw new Error("Protocol HU bounds must be finite with huMin < huMax.");
+  }
+  for (const rateMlS of PROTOCOL_RATE_GRID_ML_S) {
     for (let contrastVolumeMl = CONTRAST_VOLUME_MIN_ML; contrastVolumeMl <= upperContrastVolumeMl; contrastVolumeMl += CONTRAST_VOLUME_STEP_ML) {
-      const result = simulate({ ...baseInput, rateMlS, contrastVolumeMl, durationS: 70 });
+      const result = simulate({ ...baseInput, rateMlS, contrastVolumeMl, durationS: PROTOCOL_EVALUATION_DURATION_S });
       const metrics = result.metrics;
       const pressureOk = metrics.contrastPressure.totalPsi <= PRESSURE_LIMIT_PSI + 1e-5;
       const platformS = result.points.filter((point) => point.hu >= huMin).length * (result.points[1]?.tS - result.points[0]?.tS ?? 0);
+      const iodineOk = metrics.totalIodineG <= resolvedMaxIodineG + 1e-9;
       const feasible = metrics.peakHu >= huMin && metrics.peakHu <= huMax
-        && platformS >= minimumPlatformS - 1e-9 && pressureOk;
+        && platformS >= minimumPlatformS - 1e-9 && pressureOk && iodineOk;
       const safetyRank = { low: 0, moderate: 1, high: 2 }[metrics.injectionSafety?.riskLevel] ?? 0;
       candidates.push({ result, feasible, platformS, huMin, huMax, safetyRank, pressureOk });
     }

@@ -12,10 +12,16 @@
  * posterior over a physics-informed basis:
  *   - the raw interpretable protocol/patient features (pinned by the tests),
  *   - expanded into derived hemodynamic quantities (iodine load, central blood
- *     volume, injection duration, cardiac output) whose logs are the natural
+ *     volume, injection duration, cardiac output) produced by the same default
+ *     patient contract as the forward engine, whose logs are the natural
  *     scale for a peak-concentration model (peak ~ mass / volume),
  *   - then a cubic polynomial in that log space, which captures the strong
  *     saturation of the peak in contrast volume and its steep fall with height.
+ *
+ * The feature contract carries the default patient basis implicitly. Training
+ * targets are always produced by `simulate(inputFromFeatures(...))`, so a
+ * default-basis or L1-CO update retrains the deterministic surrogate against
+ * the current authoritative 0D engine rather than retaining stale formulas.
  * The posterior gives both a point prediction and a predictive sigma (the CI),
  * and the whole thing plugs straight into the inverse-optimizer's inner search.
  *
@@ -33,7 +39,7 @@
 
 import { CALIBRATION_STATUS } from "./imaging.mjs";
 
-import { simulate, createDefaultInput, leanBodyWeightKg } from "./zero-d.mjs";
+import { simulate, createDefaultInput, estimateCentralBloodVolumeMl, estimateCoLMin } from "./zero-d.mjs";
 
 export const SURROGATE_VERSION = "p3-surrogate-v1";
 export const SURROGATE_ROUTE = "regression";
@@ -101,12 +107,11 @@ export function inputFromFeatures(features) {
  */
 export function derivedFeatures(features) {
   const [rateMlS, contrastVolumeMl, , weightKg, heightCm, ageY, heartRateBpm, scenarioCcta] = features;
-  const lbw = leanBodyWeightKg({ sex: "male", heightCm, weightKg });
-  const centralBloodVolumeMl = 15 * lbw;             // LBW basis (0D contract)
+  const patient = { ...createDefaultInput().patient, sex: "male", heightCm, weightKg, ageY, heartRateBpm, coSource: "estimated_from_demographics", measuredCoLMin: null };
+  const centralBloodVolumeMl = estimateCentralBloodVolumeMl(patient);
   const iodineG = contrastVolumeMl * IODINE_FRACTION;
   const durationS = contrastVolumeMl / Math.max(rateMlS, 0.1);
-  const bsa = Math.sqrt((heightCm * weightKg) / 3600);
-  const coLMin = Math.max(0.1, 2.7 * bsa * (1 - 0.002 * Math.max(0, ageY - 40)) * (1 + 0.001 * (heartRateBpm - 70)));
+  const coLMin = estimateCoLMin(patient);
   return { iodineG, centralBloodVolumeMl, durationS, coLMin, scenarioCcta };
 }
 
@@ -215,8 +220,11 @@ function invertMatrix(matrix) {
  * This is a closed-form fit: deterministic, fast, and interpretable. The target
  * is log(peak), so the residual sigma is multiplicative in linear space.
  */
-export function trainSurrogate({ trainingSet, ridgeLambda = 1e-4, noiseVariance = null } = {}) {
-  const set = trainingSet ?? buildTrainingSet({ count: 400 });
+export function trainSurrogate({ trainingSet, ridgeLambda = 5e-5, noiseVariance = null } = {}) {
+  // The basis has 46 terms. Doubling the deterministic coverage after a physics
+  // contract change keeps the held-out error below the published 10% gate while
+  // preserving a closed-form, millisecond inference path.
+  const set = trainingSet ?? buildTrainingSet({ count: 800 });
   const design = set.features.map(designRow);
   const targets = set.peaks.map((p) => Math.log(Math.max(p, EPSILON)));
   const p = design[0].length;
@@ -336,7 +344,7 @@ let cachedReport = null;
  */
 export function getDefaultSurrogate() {
   if (!cachedModel) {
-    cachedModel = trainSurrogate({ trainingSet: buildTrainingSet({ count: 400 }) });
+    cachedModel = trainSurrogate({ trainingSet: buildTrainingSet({ count: 800 }) });
     const heldOut = evaluateSurrogate(cachedModel);
     const features = featuresFromInput(createDefaultInput());
     cachedReport = {

@@ -6,8 +6,9 @@ import { buildCrossVendorDemo, fixedDemoInput } from "../shared/cross-vendor-dem
 import { buildP2Report } from "../shared/p2-pipeline.mjs";
 import { getDefaultSurrogate, surrogatePredict, featuresFromInput } from "../shared/surrogate.mjs";
 
-// Frozen P1/P2 numerical baselines. P3 must not move these.
-const FROZEN = { cctaPeakHu: 588.6087, ctpaPeakHu: 742.5214 };
+// Re-pinned after the approved TBW default + Bae/Guyton L1 CO change. Any
+// later P3 work must preserve these authoritative 0D baselines.
+const FROZEN = { cctaPeakHu: 505.5084, ctpaPeakHu: 700.7421 };
 
 test("P3 does not disturb the frozen 0D baseline (P1/P2 regression)", () => {
   const base = createDefaultInput();

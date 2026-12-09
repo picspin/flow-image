@@ -139,8 +139,8 @@ assert.equal(cfdA.mesh.receipt.negativeVolumeCount, 0, "P5: negative volume hard
 assert.equal(evaluateSolverConvergence(cfdA.solver).pass, true, "P5: solver must converge");
 assert.equal(evaluateAifCoupling(cfdA.coupling).pass, true, "P5: CFD/0D coupling must stay aligned");
 assert.equal(compareCfdRuns(cfdA, cfdB).pass, true, "P5: two runs must reproduce the peak HU within 1%");
-assert.equal(cfdA.regression.p1PcctCdte70PeakHu, 588.6087, "P5: P1 baseline must stay frozen");
-assert.equal(cfdA.regression.p1Eid80PeakHu, 742.5214, "P5: P2 baseline must stay frozen");
+assert.equal(cfdA.regression.p1PcctCdte70PeakHu, 505.5084, "P5: P1 baseline must stay frozen");
+assert.equal(cfdA.regression.p1Eid80PeakHu, 700.7421, "P5: P2 baseline must stay frozen");
 // The committed real container run is the source of truth when present.
 assert.equal(cfdA.provenance.real, true, "P5: the committed real CFD receipt must be present");
 const repro = loadReproducibilityComparison(cfdA);

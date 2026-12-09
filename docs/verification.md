@@ -77,13 +77,14 @@ The checks are deliberately separated so a UI failure cannot disguise a physics 
 | Self-hosted app fonts | `npm run test:fonts` | no Google Fonts URL in the app stylesheet, exact DM Sans / IBM Plex Mono family-and-weight contract, checked-in local WOFF2 assets |
 | P1 imaging/coupling | `npm run test:p1` | virtual-HU contract, local-mixing + surrogate seam, differential vs 0D-only, transport properties |
 | P2 cleaning/variable-property/pulsatile | `npm run test:p2` | mesh-quality receipt (contract C), STL cleaning pipeline, dirty-STL regression, variable-property transport, stratification, pulsatile differential, nozzle anchor, BodyDonor contract, P2 pipeline |
-| P3 surrogate/inverse/calibration | `npm run test:p3` | 0D regression surrogate (TEC peak ≤10%, inference <100 ms), inverse optimization (inner search + outer 0D recheck), Test Bolus calibration, FNO + residual U-Net 3D field surrogate, discrete OEM acquisition protocols, P3 pipeline |
+| P3 surrogate/inverse/calibration | `npm run test:p3` | 0D regression surrogate (TEC peak ≤10%, inference <100 ms), inverse optimization (surrogate diagnostics + canonical full 0D lattice decision), Test Bolus calibration, FNO + residual U-Net 3D field surrogate, discrete OEM acquisition protocols, P3 pipeline |
 | Calibration, imaging, published TEC | `npm run test:p4` | versioned source/date records, explicit placeholders, CT type → discrete energy hierarchy, split EID types, categorical acquisition modes, CCTA/CTPA TEC reference gates |
 | P5 containerized CFD | `npm run test:p5` | container contract (pinned arm64 image, one-command build), straight-tube mesh receipt, solver convergence, AIF coupling alignment, two-run reproducibility, real-field training seam, property + differential checks |
 | P6 0D and local-3D calibration | `npm run test:p6` | three-case receipt promotion per bifurcation class, calibrated-carotid head-neck 0D path, identity-kernel baseline differential, non-negative target transport, stenosis and blocked-liver guards |
 | P7 catalog / ladder / scope / citations / safety / metrics | `npm run test:p7` | operator contrast table against the EU SmPC main values (conflicts registered, never overwritten), 10 kVp EID ladder and every step addressable, scenario-scoped local-validation panels (page **and** evidence export), superscript citation mechanism, advisory injection-safety indicators, ten home metrics |
 | Headless render | `npm run test:headless` | real Chrome: locale toggle switches UI to English and back (including the P6 panel) |
 | End-to-end smoke | `npm run smoke` | CCTA and CTPA curve generation + pressure gate + P1 chain + cross-vendor demo + case library + P2 chain + P3 chain |
+| Flow-image invariants | `npm run test:invariants` | Cartesian patient × contrast-agent × temperature × catheter × rate × imaging × scenario mass/determinism, pressure, temperature, HU/provenance, safety, liver and canonical two-search agreement |
 | Full local gate | `npm run verify` | all above in sequence |
 
 ## Verify-loop record

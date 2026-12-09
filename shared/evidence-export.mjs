@@ -57,7 +57,9 @@ function studySection(t, result) {
 
 function patientSection(t, result) {
   const patient = result.input.patient;
-  const cbvBasis = patient.cbvBasis === "BSA" ? t("controls.cbvBsa") : t("controls.cbvLbw");
+  const cbvBasis = patient.cbvBasis === "TBW"
+    ? t("controls.cbvTbw")
+    : patient.cbvBasis === "BSA" ? t("controls.cbvBsa") : t("controls.cbvLbw");
   return section("patient", t("export.section.patient"), [
     row(t("controls.sex"), patient.sex === "female" ? t("controls.sexFemale") : t("controls.sexMale")),
     row(t("controls.age"), patient.ageY, t("controls.ageUnit")),

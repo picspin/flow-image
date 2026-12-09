@@ -1,6 +1,6 @@
 import {
   CATHETERS, CONTRAST_AGENTS, CONTRAST_VOLUME_STEP_ML, EVALUATION_CONDITIONS, IMAGING_CONDITIONS,
-  createDefaultInput, estimateCoLMin, isContrastVolumeStep, optimizeProtocol, simulate
+  createDefaultInput, estimateCoLMin, interpolateTemperature, isContrastVolumeStep, optimizeProtocol, simulate
 } from "../shared/zero-d.mjs";
 import { CROSS_VENDOR_DEMO_CONDITION_IDS, energyLadderRange, listCtTypes, patientAttenuationFactor, resolveImagingConditionId } from "../shared/imaging.mjs";
 import { assessImageQuality, rankImagingConditions } from "../shared/image-quality.mjs";
@@ -191,7 +191,7 @@ function readInput() {
   };
 }
 
-function propertyAt(table, temp) { return table[20] + ((temp - 20) / 17) * (table[37] - table[20]); }
+function propertyAt(table, temp) { return interpolateTemperature(table, temp, "displayed contrast property"); }
 
 function updateControls(input) {
   setOutput("temperature-out", `${input.temperatureC} °C`);

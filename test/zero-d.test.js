@@ -50,7 +50,7 @@ test("simulation fixes exactly four 0D compartments and labels CO source", () =>
   const result = simulate();
   assert.deepEqual(Object.keys(result.volumes), ["rightHeart", "pulmonary", "leftHeart", "aorticRoot"]);
   assert.equal(result.metadata.coSource, "estimated_from_demographics");
-  assert.equal(result.metadata.cbvBasis, "LBW");
+  assert.equal(result.metadata.cbvBasis, "TBW");
   assert.equal(result.metadata.contrastIsVariableProperty, true);
   assert.ok(result.points.some((point) => point.mixtureViscosityMpaS !== point.mixtureDensityKgM3));
 });

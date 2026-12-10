@@ -15,12 +15,12 @@ under `web/p5/`.
 - Mesh extrema: max non-orthogonality `0`; max skewness
   `4.163354635e-14`; minimum volume `1.66666665e-10 m³`.
 - Solver: `icoFoam` plus transient scalar transport; 65,000 time steps;
-  final residual `5.490290829e-11`; reached end time in both runs.
-- Inlet AIF peak: `15.797138 mgI/mL` at `16.0 s`.
-- CFD outlet peak: `15.790315815 mgI/mL` at `16.145 s` in both runs;
-  peak-time coupling error `0.145 s` (gate: ≤2 s); amplitude difference below
-  1% (gate: <1%).
-- Runtime: `381.82 s` and `386.50 s`; TEC CSVs are byte-identical.
+  final residual `5.455544434e-11`; reached end time in both runs.
+- Inlet AIF peak: `17.918890 mgI/mL` at `14.5 s`.
+- CFD outlet peak: `17.905882267 mgI/mL` at `14.867 s` in both runs;
+  peak-time coupling error `0.367 s` (gate: ≤2 s); amplitude difference
+  `0.072590%` (gate: <1%).
+- Runtime: `380.78 s` and `387.82 s`; TEC CSVs are byte-identical.
 
 The fresh-run script validates the current CFD output against the current inlet
 and enforces the 1% amplitude coupling threshold. The fixed historical
@@ -45,19 +45,20 @@ feasibility and iodine.
 
 ## TBW 125 mL/kg recalibration and P5 promotion
 
-TBW is now the Bae whole-blood basis: **125 mL/kg**, or **8.75 L at 70 kg**.
-The four serial CSTRs retain an explicitly disclosed 1050 mL normalized
-transport capacity at the reference patient: `V_transport,TBW = V_reported ×
-1050 / 8750`. LBW and BSA retain their existing transport parameterizations.
-This preserves the reference bolus transit anchor while the simulation and
-evidence exports report the actual Bae whole-blood volume separately. The P5 inlet was regenerated from this contract and two fresh
+TBW is the Bae whole-blood basis: **125 mL/kg**, or **8.75 L at 70 kg**. The
+four serial CSTRs now use the same saturated James/Boer LBW transport capacity
+for TBW and LBW: `V_transport = 15.0 × LBW_JamesBoer`. Thus the reference TBW
+report remains 8750 mL while the transport pool is 847.8 mL (replacing 1050
+mL); at 110 kg it is 1056.4 mL rather than the retired 1650 mL linear-TBW
+value. BSA retains its existing transport parameterization. The P5 inlet was regenerated from this contract and two fresh
 OpenFOAM solves were validated and promoted to the container and byte-identical
 browser artifacts: 8,640 cells, zero negative volumes, residual
-`5.490290829e-11`, outlet peak `15.790315815 mgI/mL` at `16.145 s`, peak-time
-error `0.145 s`, amplitude error `0.0432%`, and byte-identical TEC tables.
+`5.455544434e-11`, inlet peak `17.918890 mgI/mL` at `14.5 s`, outlet peak
+`17.905882267 mgI/mL` at `14.867 s`, peak-time error `0.367 s`, amplitude
+error `0.072590%`, and byte-identical TEC tables.
 
 ```handoff
 target: flow-image:invariants
 topic: bae-tbw-recalibration-voltage-audit-and-p5-rerun
-findings: TBW now implements Bae's 125 mL/kg whole-blood ratio (8.75 L at 70 kg) and reports it separately from the calibrated 1050 mL four-CSTR transport capacity. The mapping preserves the reference transport anchor while retaining body-size sensitivity. The P5 inlet and two fresh OpenFOAM receipts were regenerated, validated and promoted byte-identically: 8640 cells, zero negative volumes, residual 5.490290829e-11, outlet peak 15.790315815 mgI/mL at 16.145 s, 0.145 s peak-time error, 0.0432 percent inlet/outlet amplitude error, and byte-identical TEC tables. The EID placeholder slope policy is now anchored at sourced 120 kVp 25 HU/(mgI/mL), restoring the expected monotone 110 > 120 > 130 relation; noise affects CNR only, not the TDC or HU conversion. UI work adds side-by-side least-iodine and least-flow candidates under identical feasibility constraints.
+findings: TBW now implements Bae's 125 mL/kg whole-blood ratio (8.75 L at 70 kg) and reports it separately from the saturated James/Boer LBW transport capacity: 847.8 mL at 70 kg and 1056.4 mL at 110 kg, replacing 1050 mL and retired 1650 mL anchors. The P5 inlet and two fresh OpenFOAM receipts were regenerated, validated and promoted byte-identically: 8640 cells, zero negative volumes, residual 5.455544434e-11, inlet peak 17.918890 mgI/mL at 14.5 s, outlet peak 17.905882267 mgI/mL at 14.867 s, 0.367 s peak-time error, 0.072590 percent inlet/outlet amplitude error, and byte-identical TEC tables. The EID placeholder slope policy is now anchored at sourced 120 kVp 25 HU/(mgI/mL), restoring the expected monotone 110 > 120 > 130 relation; noise affects CNR only, not the TDC or HU conversion. UI work adds side-by-side least-iodine and least-flow candidates under identical feasibility constraints.
 ```

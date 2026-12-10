@@ -8,7 +8,7 @@ import { getDefaultSurrogate, surrogatePredict, featuresFromInput } from "../sha
 
 // Re-pinned after the approved TBW default + Bae/Guyton L1 CO change. Any
 // later P3 work must preserve these authoritative 0D baselines.
-const FROZEN = { cctaPeakHu: 505.5084, ctpaPeakHu: 700.7421 };
+const FROZEN = { cctaPeakHu: 573.4045, ctpaPeakHu: 701.6541 };
 
 test("P3 does not disturb the frozen 0D baseline (P1/P2 regression)", () => {
   const base = createDefaultInput();

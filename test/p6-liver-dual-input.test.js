@@ -200,7 +200,7 @@ test("P6 liver property: both chains and the combined curve stay non-negative an
 });
 
 test("P6 liver differential: the dual input never changes the CCTA/CTPA frozen baselines", () => {
-  for (const [scenario, baseline] of [["ccta", 505.5084], ["ctpa", 700.7421]]) {
+  for (const [scenario, baseline] of [["ccta", 573.4045], ["ctpa", 701.6541]]) {
     const result = simulate({ ...createDefaultInput(), scenario, evaluationId: scenario });
     assert.equal(result.metadata.dualInput, null, `${scenario} must not carry a dual input`);
     assert.ok(Math.abs(result.metrics.peakHu - baseline) < 1e-4, `${scenario} baseline drifted`);

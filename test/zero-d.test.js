@@ -52,7 +52,7 @@ test("simulation fixes exactly four 0D compartments and labels CO source", () =>
   assert.equal(result.metadata.coSource, "estimated_from_demographics");
   assert.equal(result.metadata.cbvBasis, "TBW");
   assert.equal(result.centralBloodVolumeMl, 8750);
-  assert.equal(result.transportPoolVolumeMl, 1050);
+  assert.equal(result.transportPoolVolumeMl, 847.8);
   assert.equal(result.metadata.contrastIsVariableProperty, true);
   assert.ok(result.points.some((point) => point.mixtureViscosityMpaS !== point.mixtureDensityKgM3));
 });

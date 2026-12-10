@@ -4,7 +4,7 @@ import {
   BAE_TBW_CENTRAL_POOL_ML_PER_KG, BAE_TBW_WHOLE_BLOOD_ML_PER_KG,
   CATHETERS, CONTRAST_AGENTS, CONTRAST_VOLUME_MAX_ML, CONTRAST_VOLUME_MIN_ML,
   CONTRAST_VOLUME_STEP_ML, PRESSURE_LIMIT_PSI, PROTOCOL_EVALUATION_DURATION_S,
-  PROTOCOL_RATE_GRID_ML_S, TRANSPORT_POOL_REFERENCE_ML, createDefaultInput,
+  PROTOCOL_RATE_GRID_ML_S, TRANSPORT_POOL_ML_PER_KG_LBW, createDefaultInput,
   contrastProperties, clampFlowToPressure, estimateCentralBloodVolumeMl,
   estimateCoLMin, estimateTransportPoolVolumeMl, hydraulicPressure,
   interpolateTemperature, optimizeProtocol, simulate
@@ -71,12 +71,15 @@ test("invariants: authoritative 0D is deterministic, finite, and mass-bounded ac
 test("invariants: CBV bases and Bae/Guyton L1 CO are explicit, monotone, and preserve measurement precedence", () => {
   assert.equal(BAE_TBW_WHOLE_BLOOD_ML_PER_KG, 125);
   assert.equal(BAE_TBW_CENTRAL_POOL_ML_PER_KG, 125);
-  assert.equal(TRANSPORT_POOL_REFERENCE_ML, 1050);
+  assert.equal(TRANSPORT_POOL_ML_PER_KG_LBW, 15);
   const reference = { sex: "male", heightCm: 175, weightKg: 70, ageY: 60, heartRateBpm: 70, coSource: "estimated_from_demographics" };
   assert.equal(estimateCentralBloodVolumeMl({ ...reference, cbvBasis: "TBW" }), 8750);
-  assert.equal(estimateTransportPoolVolumeMl({ ...reference, cbvBasis: "TBW" }), 1050);
+  assert.ok(Math.abs(estimateTransportPoolVolumeMl({ ...reference, cbvBasis: "TBW" }) - 847.8) < 1e-6);
   assert.ok(Math.abs(estimateCentralBloodVolumeMl({ ...reference, cbvBasis: "LBW" }) - 847.8) < 1e-6);
   assert.ok(Math.abs(estimateTransportPoolVolumeMl({ ...reference, cbvBasis: "LBW" }) - 847.8) < 1e-6);
+  const heavyTbwPool = estimateTransportPoolVolumeMl({ ...reference, cbvBasis: "TBW", weightKg: 110 });
+  assert.ok(Math.abs(heavyTbwPool - 1056.4041) < 1e-3, `110 kg TBW pool must saturate near LBW capacity, got ${heavyTbwPool}`);
+  assert.equal(heavyTbwPool, estimateTransportPoolVolumeMl({ ...reference, cbvBasis: "LBW", weightKg: 110 }));
   assert.ok(Math.abs(estimateCentralBloodVolumeMl({ ...reference, cbvBasis: "BSA" }) - 1199.0302794805104) < 1e-6);
   assert.ok(Math.abs(estimateTransportPoolVolumeMl({ ...reference, cbvBasis: "BSA" }) - 1199.0302794805104) < 1e-6);
   assert.ok(Math.abs(estimateCoLMin(reference) - 5.060801867621353) < 1e-9);

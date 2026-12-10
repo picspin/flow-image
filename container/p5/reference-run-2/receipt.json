@@ -16,17 +16,17 @@
   "solver": {
     "application": "icoFoam",
     "scalarTransport": "functionObject:scalarTransport",
-    "finalResidual": 5.490290829e-11,
+    "finalResidual": 5.455544434e-11,
     "maxCourant": 0.5569495347,
     "timeSteps": 65000,
     "reachedEndTime": true,
-    "executionTimeS": 386.5
+    "executionTimeS": 387.82
   },
   "tec": {
     "source": "surfaceFieldValue:outlet:areaAverage:T",
     "samples": 65000,
-    "peakTimeS": 16.145,
-    "peakMgIml": 15.790315815,
+    "peakTimeS": 14.867,
+    "peakMgIml": 17.905882267,
     "csv": "cfd-tec.csv"
   }
 }

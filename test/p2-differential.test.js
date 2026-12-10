@@ -14,7 +14,7 @@ import { compareSteadyVsPulsatile } from "../shared/pulsatile.mjs";
 function aifFrom(result) { return result.points.map((p) => ({ tS: p.tS, mgIml: p.roiMgMl })); }
 
 // Frozen P1 baseline anchors. If any of these move, the P1 gate is broken.
-const P1_BASELINE = { cctaPeakHu: 505.5084, ctpaPeakHu: 700.7421, pcctCdtePeakHu: 505.5084 };
+const P1_BASELINE = { cctaPeakHu: 573.4045, ctpaPeakHu: 701.6541, pcctCdtePeakHu: 573.4045 };
 
 test("P2 does not disturb the frozen P1 baseline peaks (0D engine untouched)", () => {
   const ccta = simulate({ ...createDefaultInput(), scenario: "ccta", evaluationId: "ccta" });

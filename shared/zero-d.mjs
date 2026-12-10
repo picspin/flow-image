@@ -324,14 +324,13 @@ export function bodySurfaceAreaM2({ heightCm, weightKg }) {
 
 // Bae's contrast-enhancement model records a 5.0 L whole-blood and 40 L
 // total-body-water reference for a 70 kg adult (US 5,583,902): 125 mL/kg.
-// TBW now reports that full-blood value explicitly. The 0D compartments remain
-// a calibrated central transport pool, whose reference capacity is retained at
-// 1050 mL so changing the physiological whole-blood reporting basis does not
-// silently multiply all mean transit times by 8.33. The effective transport pool
-// is therefore disclosed separately in every simulation result.
+// TBW reports that full-blood value explicitly. The serial CSTRs instead use
+// the saturated James/Boer lean-body-weight transport capacity shared with the
+// LBW option (15 mL/kg LBW), preventing an anatomical whole-blood report from
+// being misread as four-compartment transit capacity.
 export const BAE_TBW_WHOLE_BLOOD_ML_PER_KG = 125.0;
 export const BAE_TBW_CENTRAL_POOL_ML_PER_KG = BAE_TBW_WHOLE_BLOOD_ML_PER_KG;
-export const TRANSPORT_POOL_REFERENCE_ML = 1050;
+export const TRANSPORT_POOL_ML_PER_KG_LBW = 15.0;
 
 export function estimateCentralBloodVolumeMl({ cbvBasis = "TBW", sex, heightCm, weightKg }) {
   const lbw = leanBodyWeightKg({ sex, heightCm, weightKg });
@@ -344,16 +343,16 @@ export function estimateCentralBloodVolumeMl({ cbvBasis = "TBW", sex, heightCm, 
 
 /**
  * Convert the selected reported basis into the calibrated four-CSTR transport
- * capacity. TBW whole blood is normalized from Bae's 125 mL/kg report to the
- * established 15 mL/kg transport anchor. LBW and BSA retain their pre-existing
- * transport parameterizations so adding the TBW reporting basis does not alter
- * either optional legacy basis.
+ * capacity. TBW reports Bae whole blood but shares LBW's saturated James/Boer
+ * transport capacity; the full-blood report never expands the serial transit
+ * pool linearly with total weight. BSA retains its existing parameterization.
  */
 export function estimateTransportPoolVolumeMl(patient) {
   const basis = patient.cbvBasis ?? "TBW";
-  const reportedBloodVolumeMl = estimateCentralBloodVolumeMl(patient);
-  if (basis === "TBW") return reportedBloodVolumeMl * TRANSPORT_POOL_REFERENCE_ML / (BAE_TBW_WHOLE_BLOOD_ML_PER_KG * 70);
-  return reportedBloodVolumeMl;
+  if (basis === "TBW" || basis === "LBW") {
+    return TRANSPORT_POOL_ML_PER_KG_LBW * leanBodyWeightKg(patient);
+  }
+  return estimateCentralBloodVolumeMl(patient);
 }
 
 // Bae's patient-habitus fallback is the Guyton-style allometric relation

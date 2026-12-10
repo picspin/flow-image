@@ -39,7 +39,7 @@
 
 import { CALIBRATION_STATUS } from "./imaging.mjs";
 
-import { simulate, createDefaultInput, estimateCentralBloodVolumeMl, estimateCoLMin } from "./zero-d.mjs";
+import { simulate, createDefaultInput, estimateTransportPoolVolumeMl, estimateCoLMin } from "./zero-d.mjs";
 
 export const SURROGATE_VERSION = "p3-surrogate-v1";
 export const SURROGATE_ROUTE = "regression";
@@ -108,7 +108,11 @@ export function inputFromFeatures(features) {
 export function derivedFeatures(features) {
   const [rateMlS, contrastVolumeMl, , weightKg, heightCm, ageY, heartRateBpm, scenarioCcta] = features;
   const patient = { ...createDefaultInput().patient, sex: "male", heightCm, weightKg, ageY, heartRateBpm, coSource: "estimated_from_demographics", measuredCoLMin: null };
-  const centralBloodVolumeMl = estimateCentralBloodVolumeMl(patient);
+  // The peak is driven by the serial transport capacity the 0D engine actually
+  // integrates, not by the reported whole-blood basis. Deriving it from the same
+  // function keeps the surrogate's log coordinate aligned with the forward model
+  // when the transport pool is reparameterized.
+  const centralBloodVolumeMl = estimateTransportPoolVolumeMl(patient);
   const iodineG = contrastVolumeMl * IODINE_FRACTION;
   const durationS = contrastVolumeMl / Math.max(rateMlS, 0.1);
   const coLMin = estimateCoLMin(patient);

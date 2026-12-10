@@ -27,22 +27,23 @@ nominal examples.
 ## Patient basis and L1 CO
 
 The default `cbvBasis` is **TBW**; **LBW** and **BSA** remain explicit
-alternatives. TBW now implements Bae's **5.0 L whole blood / 40 L total body
+alternatives. TBW implements Bae's **5.0 L whole blood / 40 L total body
 water** reference (US 5,583,902; cited alongside Bae, Heiken, Brink,
 *Radiology* 1998;207:647–655): **125 mL/kg whole blood**, or **8.75 L at
-70 kg**. The prior 70 kg LBW basis is **847.8 mL**, and BSA is **1199.0 mL**
+70 kg**. LBW is **847.8 mL** at the 70 kg reference and BSA is **1199.0 mL**
 for the 175 cm reference male.
 
 The four-CSTR equations model a calibrated *transport capacity*, not an
-anatomical total-blood-volume partition. The new TBW whole-blood report is
-therefore mapped to the established 15 mL/kg transport anchor and retains a
-disclosed reference transport capacity of **1050 mL**:
-`V_transport,TBW = V_reported × 1050 / 8750`. For TBW at 70 kg this yields
-1050 mL while reporting 8750 mL whole blood. LBW and BSA retain their existing
-transport parameterizations (their reported volumes remain their transport
-capacities), so adding TBW does not silently alter either optional basis. This
-is an explicit reparameterization that preserves the reference transit anchor,
-not a claim that all 8.75 L occupy the four serial CSTR compartments.
+anatomical total-blood-volume partition. TBW continues to report Bae whole
+blood, but its transport capacity is now deliberately shared with the saturated
+James/Boer LBW curve:
+`V_transport,TBW = V_transport,LBW = 15.0 × LBW_JamesBoer(weight height sex)`.
+Thus the 70 kg / 175 cm reference male reports **8750 mL** whole blood while
+transporting through **847.8 mL**; at 110 kg the transport pool is **1056.4
+mL**, not the retired linear-TBW value of 1650 mL. BSA retains its existing
+reported-volume transport parameterization. This is an explicit
+reparameterization, not a claim that all reported whole blood occupies the four
+serial CSTR compartments.
 
 The default demographic L1 CO prior is Bae/Guyton allometry:
 `CO = 36.36 × H(in)^0.725 × W(lb)^0.425 mL/min`, with the Bae age factor
@@ -58,7 +59,7 @@ where `SV = LVOT area × VTI` and `CO = SV × heart rate`.
 |---|---|---|
 | Physical form | Mass balance, Hagen–Poiseuille `8μLQ/(πr⁴)`, Reynolds number, Darcy–Weisbach kinetic head, local-loss `Kρv²/2`, dilute linear iodine→HU conversion | Governing/engineering forms; their inputs still carry uncertainty. |
 | Empirical literature/vendor | James/Boer LBW, Mosteller BSA, Bae/Guyton CO allometry and age factor, contrast density/viscosity endpoints, ACR/BD safety values, calibration source records, liver 25/75 flow literature | Traceable but not locally validated; see `shared/calibration-registry.mjs`, `shared/liver-dual-input.mjs`, and agent catalog records. |
-| Model choices | Bae TBW whole-blood 125 mL/kg reporting basis; 1050 mL normalized four-CSTR transport capacity; four-compartment fractions 0.16/0.44/0.16/0.24; 300 psi injector gate; `K=1.86`; 1 mL/0.5 mL/s protocol lattice; 0.25 s time step | Explicit research-model choices, not clinical prescribing values. |
+| Model choices | Bae TBW whole-blood 125 mL/kg reporting basis; saturated James/Boer LBW 15 mL/kg four-CSTR transport capacity shared by TBW and LBW; four-compartment fractions 0.16/0.44/0.16/0.24; 300 psi injector gate; `K=1.86`; 1 mL/0.5 mL/s protocol lattice; 0.25 s time step | Explicit research-model choices, not clinical prescribing values. |
 | Placeholder / unsourced | Most discrete imaging records, attenuation law, noise penalty, anatomy CNR thresholds, liver delay/dispersion/attenuation parameters | Kept visibly labeled as illustrative or literature-estimate; never silently promoted to validation. |
 
 ## Precision and sensitivity report
@@ -75,30 +76,30 @@ narrow upper HU band. The next research run must add Morris screening and
 Sobol decomposition before claiming a quantitative uncertainty interval.
 
 **Canonical inverse/UI differential, 70 kg reference patient, warmed Ultravist
-370, 4 s plateau, shared grid:** CCTA, head-neck CTA, and CTPA are evaluated
-across PCCT CdTe 70 keV, EID wide-detector 120/80 kVp, and PCCT deep-silicon
-70 keV. The two routes now have exactly the same feasibility and iodine result
-for every combination because both report the same exhaustive 0D lattice
-selection. CCTA is feasible at 10.73–17.39 gI; head-neck CTA is feasible at
-9.62–15.91 gI; and CTPA is consistently infeasible under its 225–275 HU band
-and 20 mL minimum volume (the diagnostic closest candidate is 7.40 gI but
-overshoots). For the feasible CCTA/head-neck combinations, the retained
-surrogate-versus-authoritative-forward peak-HU relative error is 0.05–1.76%,
-well below the 10% surrogate gate. The liver dual-input kernel is outside the
-peak-surrogate training domain, so its canonical forward protocol is covered by
-the two-search agreement contract but no surrogate-precision claim is made.
-CTPA has no feasible inverse protocol, so a feasible-solution HU error is not
-reported; its infeasibility is a discrete-grid constraint result, not an
-accuracy claim.
+370, 4 s plateau, shared grid:** CCTA, head-neck CTA, and CTPA were rerun after
+the saturated-TBW transport change across PCCT CdTe 70 keV, EID wide-detector
+120/80 kVp, and PCCT deep-silicon 70 keV. The exhaustive UI and inverse routes
+agree exactly on feasibility and iodine for every combination. CCTA is feasible
+at **8.88–14.43 gI** (PCCT 70: 10.73; EID 120: 14.43); head-neck CTA is feasible
+at **8.14–12.95 gI** (PCCT 70: 9.99; EID 120: 12.95); CTPA remains infeasible
+for all four conditions under its 225–275 HU band and 20 mL minimum, with a
+7.40 gI nearest diagnostic candidate. Feasible CCTA/head-neck
+surrogate-versus-authoritative-forward peak-HU relative error is **0.107–2.087%**,
+below the 10% gate. The liver dual-input kernel remains outside the
+peak-surrogate training domain; CTPA has no feasible inverse solution, so
+neither receives a feasible-solution surrogate-precision claim.
 
 **Current deterministic counterfactual findings, 110 kg warmed Ultravist 370
-under the shared grid:**
+under the shared grid:** The TBW report is 13.75 L but the saturated transport
+pool is **1056.4 mL**, shared with LBW and replacing the retired 1650 mL
+linear-TBW pool. This change lowers CCTA's canonical dose versus the prior
+linear-TBW result (PCCT 70: 21.83 → **14.80 gI**; EID 120: 30.71 → **20.72 gI**).
 
-| Scenario | HU band | Calibration / attenuation contribution | Pressure contribution | Root cause of elevated iodine |
+| Scenario | HU band | Calibration / attenuation contribution | Pressure contribution | Root cause / current result |
 |---|---:|---|---|---|
-| CCTA | 325–375 | PCCT 70 keV: 14.80 gI; EID 120: 20.72 gI. The 25 vs 32 HU/(mgI/mL) slope plus EID attenuation dominates the +5.92 gI difference. | 20G/37 °C does not bind; cold high-viscosity contrast through 22G can bind at 300 psi and turn a feasible search infeasible. | **Primary: device/energy calibration slope and attenuation; conditional cliff: Poiseuille/pressure limit.** |
-| Head-neck CTA | 300–420 | Wider band lowers needed iodine: PCCT 12.95 gI; EID 120 18.50 gI. Carotid kernel attenuation is near identity, so the same slope/attenuation term dominates. | Warm 20G is nonbinding; cold narrow catheter creates the same clamp cliff. | **Primary: slope and attenuation; secondary pressure only at clamp.** |
-| CTPA | 225–275 | The pulmonary target is pre-systemic and its default minimum 20 mL volume can overshoot the narrow upper HU band, rather than demand high iodine. | Standard 20G cases are nonbinding at low needed rate. | **Not high-dose driven: discrete minimum volume plus narrow upper HU band causes infeasibility.** |
+| CCTA | 325–375 | PCCT 70: 14.80 gI at 5.5 mL/s × 40 mL; EID 120: 20.72 gI at 6.0 mL/s × 56 mL. The 25 vs 32 HU/(mgI/mL) slope plus EID attenuation remains a 5.92 gI difference. | 20G/37 °C does not bind; cold high-viscosity contrast through 22G can bind at 300 psi. | **Primary: device/energy calibration slope and attenuation; saturation removes the prior linear-TBW dose inflation.** |
+| Head-neck CTA | 300–420 | PCCT 70: 12.95 gI; EID 120: 18.50 gI. Carotid kernel attenuation is near identity, preserving the slope/attenuation difference. | Warm 20G is nonbinding; cold narrow catheter retains the clamp cliff. | **Primary: slope and attenuation; secondary pressure only at clamp.** |
+| CTPA | 225–275 | PCCT 70 remains infeasible; EID 120 becomes feasible at 8.14 gI (3.0 mL/s × 22 mL, 250.11 HU). | Standard 20G does not bind at this rate. | **The 20 mL lower-volume lattice remains the governing discrete constraint; saturation moves the EID 120 feasibility boundary.** |
 
 Noise does **not** currently add a direct iodine term: image-quality noise/CNR is
 reported but not a hard optimizer constraint. Thus the TDC concentration and
@@ -127,8 +128,10 @@ clamp knee. This locates the high-dose root cause at concrete model components,
 not at the CO prior.
 4. P5 is a straight, idealized tube. Its solver receipt validates coupling and
 reproducibility only; it does not validate patient geometry or clinical dose.
-The Bae-TBW recalibration generated two fresh receipts: 8,640 cells, zero
-negative volumes, final residual `5.490290829e-11`, outlet peak
-`15.790315815 mgI/mL` at `16.145 s`, 0D/CFD timing error `0.145 s`, and
-inlet/outlet amplitude error `0.0432%`. The two outlet TEC tables are
-byte-identical; solver execution times were 381.82 s and 386.50 s.
+The saturated-TBW transport change regenerated the P5 inlet table and two
+fresh OpenFOAM receipts, promoted byte-identically into the browser. The
+measured inlet peak is **17.918890 mgI/mL at 14.5 s**; each outlet TEC peaks at
+**17.905882267 mgI/mL at 14.867 s**, a **0.367 s** timing error and **0.072590%**
+amplitude error. Both 8,640-cell meshes passed with zero negative volumes and
+final residual **5.455544434e-11**; run times were **380.78 s** and **387.82 s**,
+and their TEC CSV files are byte-identical.

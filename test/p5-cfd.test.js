@@ -92,8 +92,8 @@ test("P5 real-field surrogate seam is explicit and analytic comparison is report
 
 test("P5 keeps the frozen P1/P2 HU baselines untouched", () => {
   const result = buildReferenceCase();
-  assert.equal(result.regression.p1PcctCdte70PeakHu, 505.5084);
-  assert.equal(result.regression.p1Eid80PeakHu, 700.7421);
+  assert.equal(result.regression.p1PcctCdte70PeakHu, 573.4045);
+  assert.equal(result.regression.p1Eid80PeakHu, 701.6541);
   assert.equal(result.id, CFD_REFERENCE_CASE_ID);
 });
 

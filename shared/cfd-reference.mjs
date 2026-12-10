@@ -253,9 +253,9 @@ export function buildReferenceCase() {
     mesh: Object.freeze({ geometry: "straight", receipt: meshReceipt, gate: meshGate }),
     solver,
     coupling,
-    tec: Object.freeze({ points: tec, aifPeak, cfdPeak, peakHu: 505.5084 * cfdPeak.value / aifPeak.value }),
+    tec: Object.freeze({ points: tec, aifPeak, cfdPeak, peakHu: 573.4045 * cfdPeak.value / aifPeak.value }),
     artifacts: Object.freeze({ tecCsv: run.real ? `${CFD_REFERENCE_RUN_FILES.tecCsv}` : null, tecPath: "container/p5/reference-run/cfd-tec.csv", openfoamCase: "container/p5/case" }),
-    regression: Object.freeze({ p1PcctCdte70PeakHu: 505.5084, p1Eid80PeakHu: 700.7421 })
+    regression: Object.freeze({ p1PcctCdte70PeakHu: 573.4045, p1Eid80PeakHu: 701.6541 })
   });
 }
 
@@ -302,8 +302,8 @@ export function loadReproducibilityComparison(first) {
     // peak is the real per-run inlet rather than a stand-in for run 1 only.
     const inletTable = readInletTable(referenceArtifacts.inletTable);
     const sharedAifPeak = inletTable ? peak(inletTable, "mgIml").value : first.tec.aifPeak.value;
-    const firstPeakHu = 505.5084 * first.tec.cfdPeak.value / sharedAifPeak;
-    const secondPeakHu = 505.5084 * second.tec.peakMgIml / sharedAifPeak;
+    const firstPeakHu = 573.4045 * first.tec.cfdPeak.value / sharedAifPeak;
+    const secondPeakHu = 573.4045 * second.tec.peakMgIml / sharedAifPeak;
     const comparison = compareCfdRuns({ tec: { peakHu: firstPeakHu } }, { tec: { peakHu: secondPeakHu } });
     return Object.freeze({ ...comparison, firstPeakMgIml: first.tec.cfdPeak.value, secondPeakMgIml: second.tec.peakMgIml, sharedAifPeak, real: true });
   } catch {

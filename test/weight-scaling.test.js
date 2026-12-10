@@ -141,6 +141,28 @@ test("protocol objective: optimizeProtocol returns a feasible protocol and no fe
   assert.ok(m.totalIodineG <= best + 1e-9, `optimizeProtocol chose ${m.totalIodineG} gI but ${best} gI is feasible`);
 });
 
+test("protocol objective: least-rate candidate is feasible and no feasible candidate uses a lower flow", () => {
+  const input = { ...createDefaultInput(), scenario: "ccta", evaluationId: "ccta" };
+  const proposal = optimizeProtocol(input, { targetHu: 350, minimumPlatformS: 4, objective: "least_rate" });
+  assert.equal(proposal.feasible, true);
+  const m = proposal.result.metrics;
+  assert.ok(m.peakHu >= 325 && m.peakHu <= 375);
+  assert.ok(proposal.platformS >= 4 - 1e-9);
+  assert.ok(proposal.pressureOk);
+  let lowestRate = Infinity;
+  for (const rateMlS of [3, 3.5, 4, 4.5, 5, 5.5, 6]) {
+    for (let contrastVolumeMl = 20; contrastVolumeMl <= 90; contrastVolumeMl += 1) {
+      const r = simulate({ ...input, rateMlS, contrastVolumeMl, durationS: 70 });
+      const plateau = r.points.filter((p) => p.hu >= 325).length * (r.points[1].tS - r.points[0].tS);
+      const ok = r.metrics.peakHu >= 325 && r.metrics.peakHu <= 375 && plateau >= 4 - 1e-9
+        && r.metrics.contrastPressure.totalPsi <= 300 + 1e-5 && r.metrics.totalIodineG <= 22 + 1e-9;
+      if (ok) lowestRate = Math.min(lowestRate, rateMlS);
+    }
+  }
+  assert.equal(proposal.result.input.rateMlS, lowestRate);
+  assert.throws(() => optimizeProtocol(input, { objective: "fastest" }), /least_iodine or least_rate/);
+});
+
 // The UI default path is PCCT CdTe 70 keV (createDefaultInput), not the EID
 // condition the scenario map used to hard-code. Both searches must agree there.
 test("differential (UI default path): optimizeProtocol and solveInverse agree on PCCT with the evaluation band", () => {

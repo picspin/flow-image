@@ -1,7 +1,5 @@
 # P5 handoff findings — containerized 3D CFD second compute layer
 
-> Historical P5 handoff details are retained in repository history; this working-tree update records the current invariant hardening outcome without claiming to replace those prior findings.
-
 ## Current invariant hardening round
 
 **Status:** Local worktree only. No remote action, no push, and no secret access.
@@ -22,7 +20,7 @@ under `web/p5/`.
 - CFD outlet peak: `15.790315815 mgI/mL` at `16.145 s` in both runs;
   peak-time coupling error `0.145 s` (gate: ≤2 s); amplitude difference below
   1% (gate: <1%).
-- Runtime: `393.26 s` and `397.79 s`; TEC CSVs are byte-identical.
+- Runtime: `381.82 s` and `386.50 s`; TEC CSVs are byte-identical.
 
 The fresh-run script validates the current CFD output against the current inlet
 and enforces the 1% amplitude coupling threshold. The fixed historical
@@ -45,18 +43,21 @@ least-iodine decision. This removes the prior head-neck PCCT ranking mismatch;
 all imaging/scenario combinations now agree with the UI optimizer on
 feasibility and iodine.
 
-## TBW provenance boundary
+## TBW 125 mL/kg recalibration and P5 promotion
 
-TBW is the default basis with the current 15 mL/kg central-pool mapping
-(1.05 L at 70 kg). Bae's cited 5.0 L whole-blood / 40 L TBW ratio is
-125 mL/kg (8.75 L at 70 kg). These are explicitly distinct. Implementing the
-full Bae whole-blood value requires a separately recalibrated four-compartment
-transport model, re-pinned 0D anchors and a fresh P5 inlet/receipt round; the
-current mapping must not be described as an implementation of the 125 mL/kg
-coefficient.
+TBW is now the Bae whole-blood basis: **125 mL/kg**, or **8.75 L at 70 kg**.
+The four serial CSTRs retain an explicitly disclosed 1050 mL normalized
+transport capacity at the reference patient: `V_transport,TBW = V_reported ×
+1050 / 8750`. LBW and BSA retain their existing transport parameterizations.
+This preserves the reference bolus transit anchor while the simulation and
+evidence exports report the actual Bae whole-blood volume separately. The P5 inlet was regenerated from this contract and two fresh
+OpenFOAM solves were validated and promoted to the container and byte-identical
+browser artifacts: 8,640 cells, zero negative volumes, residual
+`5.490290829e-11`, outlet peak `15.790315815 mgI/mL` at `16.145 s`, peak-time
+error `0.145 s`, amplitude error `0.0432%`, and byte-identical TEC tables.
 
 ```handoff
 target: flow-image:invariants
-topic: invariant-hardening-canonical-search-and-p5-coupling
-findings: The P5 inlet and two OpenFOAM receipts were regenerated and browser artifacts promoted byte-identically. Both 8640-cell runs have zero negative volume, Mesh OK, 65000 time steps, residual 5.490290829e-11, outlet peak 15.790315815 mgI/mL at 16.145 s, 0.145 s timing error to the 0D inlet, less than 1 percent amplitude mismatch, and byte-identical TEC curves. A Cartesian invariant suite now gates mass/determinism, patient basis and CO precedence, pressure cutoff/monotonicity, no temperature extrapolation, HU/provenance, read-only safety, liver dual input, and canonical all-imaging/all-scenario search agreement. The inverse retains surrogate diagnostics but reports the exhaustive shared 0D lattice result, closing the former head-neck PCCT iodine mismatch. TBW remains 15 mL/kg central-pool mapping (1.05 L at 70 kg); Bae's cited 125 mL/kg whole-blood ratio (8.75 L at 70 kg) is explicitly not implemented and requires separate transport recalibration plus a new P5 round.
+topic: bae-tbw-recalibration-voltage-audit-and-p5-rerun
+findings: TBW now implements Bae's 125 mL/kg whole-blood ratio (8.75 L at 70 kg) and reports it separately from the calibrated 1050 mL four-CSTR transport capacity. The mapping preserves the reference transport anchor while retaining body-size sensitivity. The P5 inlet and two fresh OpenFOAM receipts were regenerated, validated and promoted byte-identically: 8640 cells, zero negative volumes, residual 5.490290829e-11, outlet peak 15.790315815 mgI/mL at 16.145 s, 0.145 s peak-time error, 0.0432 percent inlet/outlet amplitude error, and byte-identical TEC tables. The EID placeholder slope policy is now anchored at sourced 120 kVp 25 HU/(mgI/mL), restoring the expected monotone 110 > 120 > 130 relation; noise affects CNR only, not the TDC or HU conversion. UI work adds side-by-side least-iodine and least-flow candidates under identical feasibility constraints.
 ```

@@ -13,7 +13,7 @@ nominal examples.
 | Invariant | Contract | Executable evidence |
 |---|---|---|
 | Mass conservation | All compartment masses and concentrations remain finite/non-negative; instantaneous retained tracer mass never exceeds injected iodine. Transport is an open, four-CSTR chain, so departed aortic tracer is intentionally not recirculated. | `test/invariants.test.js` grid test; `test/property.test.js` mass bound; `shared/zero-d.mjs` `transportStep()` |
-| Monotonicity | TBW/LBW/BSA central-pool parameterizations strictly increase with weight; L1 iodine ceiling never decreases; pressure never falls as requested flow rises; effective flow is non-decreasing until the cap. | `test/invariants.test.js`; `test/weight-scaling.test.js`; `test/property.test.js` |
+| Monotonicity | TBW/LBW/BSA reported blood-volume bases and their normalized transport capacities strictly increase with weight; L1 iodine ceiling never decreases; pressure never falls as requested flow rises; effective flow is non-decreasing until the cap. | `test/invariants.test.js`; `test/weight-scaling.test.js`; `test/property.test.js` |
 | Determinism and immutability | Frozen nested inputs produce byte-identical 0D output; no caller input is modified. The inverse report, surrogate training set, evidence export, and P5 reference report are deterministic. | `test/invariants.test.js`; P2/P3/P5 deterministic suites |
 | Pressure hard gate | Every contrast and saline phase uses the solved hydraulic pressure. If requested pressure exceeds 300 psi, bisection finds an effective rate at or below the cap; no soft derating is used. | `test/invariants.test.js`; `test/zero-d.test.js`; `test/differential.test.js` |
 | Temperature | Properties may be linearly interpolated only inside published 20–37 °C endpoints; missing endpoints or extrapolation throw. UI display calls the same guarded interpolation. | `test/invariants.test.js`; `shared/zero-d.mjs` `interpolateTemperature()` |
@@ -27,17 +27,22 @@ nominal examples.
 ## Patient basis and L1 CO
 
 The default `cbvBasis` is **TBW**; **LBW** and **BSA** remain explicit
-alternatives. The engine's central four-compartment pool currently uses
-**15 mL/kg TBW**, thus **1050 mL at 70 kg**. The prior 70 kg LBW basis is
-**847.8 mL**, and BSA is **1199.0 mL** for the 175 cm reference male. Bae's
-reference is **5.0 L whole blood / 40 L total body water** (US 5,583,902;
-cited alongside Bae, Heiken, Brink, *Radiology* 1998;207:647–655), i.e.
-**125 mL/kg whole blood** or **8.75 L at 70 kg**. That value is *not* the
-engine's central-pool coefficient. Consequently, the current 15 mL/kg mapping
-is a labeled research-model choice, **not evidence that the Bae full-blood
-coefficient has been implemented**; adopting 125 mL/kg requires a separately
-recalibrated compartment-volume/transport model and a complete anchor/P5
-rerun.
+alternatives. TBW now implements Bae's **5.0 L whole blood / 40 L total body
+water** reference (US 5,583,902; cited alongside Bae, Heiken, Brink,
+*Radiology* 1998;207:647–655): **125 mL/kg whole blood**, or **8.75 L at
+70 kg**. The prior 70 kg LBW basis is **847.8 mL**, and BSA is **1199.0 mL**
+for the 175 cm reference male.
+
+The four-CSTR equations model a calibrated *transport capacity*, not an
+anatomical total-blood-volume partition. The new TBW whole-blood report is
+therefore mapped to the established 15 mL/kg transport anchor and retains a
+disclosed reference transport capacity of **1050 mL**:
+`V_transport,TBW = V_reported × 1050 / 8750`. For TBW at 70 kg this yields
+1050 mL while reporting 8750 mL whole blood. LBW and BSA retain their existing
+transport parameterizations (their reported volumes remain their transport
+capacities), so adding TBW does not silently alter either optional basis. This
+is an explicit reparameterization that preserves the reference transit anchor,
+not a claim that all 8.75 L occupy the four serial CSTR compartments.
 
 The default demographic L1 CO prior is Bae/Guyton allometry:
 `CO = 36.36 × H(in)^0.725 × W(lb)^0.425 mL/min`, with the Bae age factor
@@ -53,7 +58,7 @@ where `SV = LVOT area × VTI` and `CO = SV × heart rate`.
 |---|---|---|
 | Physical form | Mass balance, Hagen–Poiseuille `8μLQ/(πr⁴)`, Reynolds number, Darcy–Weisbach kinetic head, local-loss `Kρv²/2`, dilute linear iodine→HU conversion | Governing/engineering forms; their inputs still carry uncertainty. |
 | Empirical literature/vendor | James/Boer LBW, Mosteller BSA, Bae/Guyton CO allometry and age factor, contrast density/viscosity endpoints, ACR/BD safety values, calibration source records, liver 25/75 flow literature | Traceable but not locally validated; see `shared/calibration-registry.mjs`, `shared/liver-dual-input.mjs`, and agent catalog records. |
-| Model choices | Central-pool 15 mL/kg TBW, four-compartment fractions 0.16/0.44/0.16/0.24, 300 psi injector gate, `K=1.86`, 1 mL/0.5 mL/s protocol lattice, 0.25 s time step | Explicit research-model choices, not clinical prescribing values. |
+| Model choices | Bae TBW whole-blood 125 mL/kg reporting basis; 1050 mL normalized four-CSTR transport capacity; four-compartment fractions 0.16/0.44/0.16/0.24; 300 psi injector gate; `K=1.86`; 1 mL/0.5 mL/s protocol lattice; 0.25 s time step | Explicit research-model choices, not clinical prescribing values. |
 | Placeholder / unsourced | Most discrete imaging records, attenuation law, noise penalty, anatomy CNR thresholds, liver delay/dispersion/attenuation parameters | Kept visibly labeled as illustrative or literature-estimate; never silently promoted to validation. |
 
 ## Precision and sensitivity report
@@ -96,9 +101,16 @@ under the shared grid:**
 | CTPA | 225–275 | The pulmonary target is pre-systemic and its default minimum 20 mL volume can overshoot the narrow upper HU band, rather than demand high iodine. | Standard 20G cases are nonbinding at low needed rate. | **Not high-dose driven: discrete minimum volume plus narrow upper HU band causes infeasibility.** |
 
 Noise does **not** currently add a direct iodine term: image-quality noise/CNR is
-reported but not a hard optimizer constraint. Any future coupling must quantify
-its separate condition-selection penalty instead of attributing it to the
-existing dose solver. This is a known boundary, not a clinical claim.
+reported but not a hard optimizer constraint. Thus the TDC concentration and
+ROI timing are unchanged by tube voltage; peak HU changes through the selected
+`HU/(mgI/mL)` slope, while noise changes CNR only. The EID placeholder policy
+is explicitly anchored to the sourced 120 kVp 25 HU/(mgI/mL) record so the
+neighbouring placeholder values are monotone (110 kVp > 120 kVp > 130 kVp),
+not the prior inconsistent 21.42 < 25 > 15.86 sequence. 110 and 130 kVp remain
+illustrative placeholders pending phantom or vendor calibration. Any future
+noise-to-dose coupling must quantify a separate CNR constraint instead of
+attributing it to the current dose solver. This is a known boundary, not a
+clinical claim.
 
 ## Audit findings and boundaries
 
@@ -115,3 +127,8 @@ clamp knee. This locates the high-dose root cause at concrete model components,
 not at the CO prior.
 4. P5 is a straight, idealized tube. Its solver receipt validates coupling and
 reproducibility only; it does not validate patient geometry or clinical dose.
+The Bae-TBW recalibration generated two fresh receipts: 8,640 cells, zero
+negative volumes, final residual `5.490290829e-11`, outlet peak
+`15.790315815 mgI/mL` at `16.145 s`, 0D/CFD timing error `0.145 s`, and
+inlet/outlet amplitude error `0.0432%`. The two outlet TEC tables are
+byte-identical; solver execution times were 381.82 s and 386.50 s.

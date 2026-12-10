@@ -103,7 +103,7 @@
               </div>
               <label><span data-i18n="controls.cbvBasis"></span><select id="cbv-basis"><option value="TBW" data-i18n="controls.cbvTbw"></option><option value="LBW" data-i18n="controls.cbvLbw"></option><option value="BSA" data-i18n="controls.cbvBsa"></option></select></label>
             </fieldset>
-            <button class="inverse-button" type="button" id="optimize" data-i18n="controls.optimize"></button>
+            <div class="objective-buttons"><button class="inverse-button" type="button" id="optimize" data-i18n="controls.optimize"></button><button class="inverse-button" type="button" id="optimize-low-rate" data-i18n="controls.optimizeLowRate"></button></div>
           </form>
 
           <div class="outputs">
@@ -123,7 +123,7 @@
               <div class="physiology-card"><h3 data-i18n="property.heading"></h3><div id="property-state"></div><p data-i18n="property.explainer"></p></div>
               <div class="contract-card"><h3 data-i18n="contract.heading"></h3><pre id="contract"></pre></div>
             </section>
-            <section class="candidate" id="candidate" hidden><div><h2 data-i18n="candidate.heading"></h2><p id="candidate-copy"></p></div><button type="button" id="apply-candidate" data-i18n="candidate.apply"></button></section>
+            <section class="candidate" id="candidate" hidden><div><h2 data-i18n="candidate.heading"></h2><div class="candidate-grid"><article><h3 data-i18n="candidate.iodineHeading"></h3><p id="candidate-copy"></p><button type="button" id="apply-candidate" data-i18n="candidate.apply"></button></article><article><h3 data-i18n="candidate.rateHeading"></h3><p id="candidate-low-rate-copy"></p><button type="button" id="apply-low-rate-candidate" data-i18n="candidate.apply"></button></article></div></section>
           </div>
         </section>
 

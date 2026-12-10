@@ -59,6 +59,9 @@ test("evidence bundle is versioned, deterministic, and covers every panel", () =
     assert.ok(tableIds.includes(id), `bundle is missing the ${id} table`);
   }
   assert.ok(bundle.boundary.length >= 4, "every panel boundary must travel with the evidence");
+  const patientRows = bundle.sections.find((section) => section.id === "patient").rows;
+  assert.equal(patientRows.find((row) => row.label === "CO / CBV").value, 8750);
+  assert.equal(patientRows.find((row) => row.label === "CSTR 转运池").value, 1050);
   // Same inputs -> byte-identical output: the export is reproducible.
   const again = buildEvidenceBundle({ locale: "zh", generatedAt: FIXED_TIME, ...buildInputs("zh") });
   assert.equal(toEvidenceJson(bundle), toEvidenceJson(again));

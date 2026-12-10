@@ -20,7 +20,7 @@
     "maxCourant": 0.5569495347,
     "timeSteps": 65000,
     "reachedEndTime": true,
-    "executionTimeS": 397.79
+    "executionTimeS": 386.5
   },
   "tec": {
     "source": "surfaceFieldValue:outlet:areaAverage:T",

@@ -159,16 +159,17 @@ export function conditionDefinitions() {
 /**
  * Illustrative placeholder HU slope, used ONLY where no sourced value exists.
  *
- * It is a monotone-decreasing power law in energy, anchored on a per-material
- * base. It is deliberately NOT fitted to the sourced anchors: the sourced
- * records carry their literature values and override this model at their own
- * energies. A placeholder value is a placeholder, not a derived estimate.
+ * It is a monotone-decreasing power law in energy. For EID, it is anchored at
+ * the curated 120 kVp slope of 25 HU/(mgI/mL), so placeholder neighbours cannot
+ * jump below the 120-kVp reference (the prior 80-kVp anchor caused the observed
+ * nonphysical 110 < 120 inversion). This remains a placeholder interpolation
+ * policy, not a vendor- or phantom-derived calibration.
  */
 const PLACEHOLDER_BASE = Object.freeze({
-  eid_wide_detector: 38, eid_dual_source: 38,
+  eid_wide_detector: 25, eid_dual_source: 25,
   pcct_cdte: 32, pcct_cdznte: 30, pcct_deep_silicon: 30
 });
-const PLACEHOLDER_ANCHOR_ENERGY = Object.freeze({ eid: 80, pcct: 70 });
+const PLACEHOLDER_ANCHOR_ENERGY = Object.freeze({ eid: 120, pcct: 70 });
 const PLACEHOLDER_EXPONENT = 1.8;
 
 export function placeholderSlope(ctTypeId, energy) {
@@ -180,6 +181,10 @@ export function placeholderSlope(ctTypeId, energy) {
 }
 
 export function placeholderNoisePenalty(ctTypeId, energy) {
-  const slope = placeholderSlope(ctTypeId, energy);
-  return Number((1 + slope / 45).toFixed(2));
+  if (!CT_TYPES[ctTypeId]) throw new Error(`Unknown CT type: ${ctTypeId}`);
+  const referenceSlope = PLACEHOLDER_BASE[ctTypeId];
+  const relativeSignal = placeholderSlope(ctTypeId, energy) / referenceSlope;
+  // Lower tube potential has higher iodine signal but a condition-specific noise
+  // cost; higher potential lowers signal while retaining the 120-kVp noise floor.
+  return Number((1 + 0.45 * Math.max(0, relativeSignal - 1)).toFixed(2));
 }

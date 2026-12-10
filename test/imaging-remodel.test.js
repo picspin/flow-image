@@ -16,7 +16,7 @@ import {
   ACQUISITION_MODE_FACTORS, CT_TYPES, IMAGING_CONDITIONS,
   energyLadderRange, listCtTypes, listEnergySteps, resolveImagingConditionId
 } from "../shared/imaging.mjs";
-import { ENERGY_LADDERS } from "../shared/spectrum.mjs";
+import { ENERGY_LADDERS, placeholderNoisePenalty, placeholderSlope } from "../shared/spectrum.mjs";
 import { listScanProtocols } from "../shared/acquisition-protocol.mjs";
 
 test("CT type is the upper-level category and every detector material is its own type", () => {
@@ -64,6 +64,23 @@ test("tube voltage is an independent control with a realistic multi-value range"
     const steps = listEnergySteps(type.id).map((option) => option.value);
     assert.deepEqual(steps, ENERGY_LADDERS[type.detectorClass], `${type.id}: must expose its class's full ladder`);
   }
+});
+
+test("EID placeholder slope is monotone through the sourced 120 kVp anchor and noise does not alter HU", () => {
+  const values = [70, 80, 90, 100, 110, 120, 130, 140].map((energy) => ({
+    energy, slope: energy === 120 ? IMAGING_CONDITIONS.eid_wide_detector_120.huPerMgIMl : placeholderSlope("eid_wide_detector", energy),
+    noise: energy === 120 ? IMAGING_CONDITIONS.eid_wide_detector_120.noisePenalty : placeholderNoisePenalty("eid_wide_detector", energy)
+  }));
+  for (let i = 1; i < values.length; i += 1) {
+    assert.ok(values[i].slope < values[i - 1].slope, `${values[i].energy} kVp slope must be lower than ${values[i - 1].energy} kVp`);
+  }
+  const at110 = values.find((row) => row.energy === 110);
+  const at120 = values.find((row) => row.energy === 120);
+  const at130 = values.find((row) => row.energy === 130);
+  assert.ok(at110.slope > at120.slope && at120.slope > at130.slope);
+  assert.equal(IMAGING_CONDITIONS.eid_wide_detector_110.calibrationStatus, "illustrative_placeholder");
+  assert.equal(IMAGING_CONDITIONS.eid_wide_detector_130.calibrationStatus, "illustrative_placeholder");
+  assert.ok(at110.noise >= at120.noise && at130.noise >= 1);
 });
 
 test("the energy control is discrete, never a continuous range", () => {

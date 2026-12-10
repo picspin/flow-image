@@ -35,6 +35,7 @@ const STORAGE_KEY = "flowline.locale";
 let locale = readStoredLocale();
 let t = createTranslator(locale);
 let candidateInput = null;
+let lowRateCandidateInput = null;
 // The last computed report objects, kept so the evidence export describes the
 // same numbers the page is showing instead of recomputing a second time.
 const lastReport = { result: null, imageQuality: null, p1: null, p2: null, p3: null, p5: null };
@@ -692,6 +693,7 @@ function setLocale(next) {
   if (!isLocale(next)) return;
   locale = next; t = createTranslator(locale); persistLocale(locale);
   applyStaticText(); refresh();
+  if (!$('candidate').hidden) renderCandidates();
 }
 
 $("ct-type").addEventListener("change", () => { populateEnergySlider(); refresh(); });
@@ -700,18 +702,25 @@ $("controls").addEventListener("input", refresh);
 $("controls").addEventListener("change", refresh);
 $("p1-geometry").addEventListener("change", renderCrossVendorDemo);
 $("reset").addEventListener("click", () => { applyInput(defaults); $("candidate").hidden = true; });
-$("optimize").addEventListener("click", () => {
+function renderCandidates() {
   const input = readInput(); const targetHu = EVALUATION_CONDITIONS[input.scenario].targetHu;
-  const proposal = optimizeProtocol(input, { targetHu, minimumPlatformS: 4 });
-  candidateInput = proposal.result.input;
+  const iodineProposal = optimizeProtocol(input, { targetHu, minimumPlatformS: 4, objective: "least_iodine" });
+  const rateProposal = optimizeProtocol(input, { targetHu, minimumPlatformS: 4, objective: "least_rate" });
+  candidateInput = iodineProposal.result.input;
+  lowRateCandidateInput = rateProposal.result.input;
   $("candidate").hidden = false;
-  $("candidate-copy").textContent = t("candidate.copy", {
-    rate: formatted(candidateInput.rateMlS, 1), volume: candidateInput.contrastVolumeMl,
+  const copy = (proposal) => t("candidate.copy", {
+    rate: formatted(proposal.result.input.rateMlS, 1), volume: proposal.result.input.contrastVolumeMl,
     iodine: formatted(proposal.result.metrics.totalIodineG), peak: formatted(proposal.result.metrics.peakHu),
-    window: formatted(proposal.result.metrics.timeAboveTargetS)
+    window: formatted(proposal.platformS)
   });
-});
+  $("candidate-copy").textContent = copy(iodineProposal);
+  $("candidate-low-rate-copy").textContent = copy(rateProposal);
+}
+$("optimize").addEventListener("click", renderCandidates);
+$("optimize-low-rate").addEventListener("click", renderCandidates);
 $("apply-candidate").addEventListener("click", () => { if (candidateInput) applyInput(candidateInput); });
+$("apply-low-rate-candidate").addEventListener("click", () => { if (lowRateCandidateInput) applyInput(lowRateCandidateInput); });
 // Fold / unfold the unsuitable SNR rows without recomputing the panel.
 $("iq-toggle").addEventListener("click", () => {
   const button = $("iq-toggle");

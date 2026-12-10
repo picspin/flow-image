@@ -67,7 +67,8 @@ function patientSection(t, result) {
     row(t("controls.weight"), patient.weightKg, t("controls.weightUnit")),
     row(t("controls.co"), round(result.coLMin, 2), t("controls.coUnit")),
     row(t("controls.coSource"), t(`metric.coSource.${result.metadata.coSource}`)),
-    row(t("metric.coCbv"), round(result.centralBloodVolumeMl, 1), "mL", cbvBasis)
+    row(t("metric.coCbv"), round(result.centralBloodVolumeMl, 1), "mL", cbvBasis),
+    row(t("metric.transportPool"), round(result.transportPoolVolumeMl, 1), "mL", t("metric.transportPoolHelper"))
   ]);
 }
 

@@ -323,21 +323,37 @@ export function bodySurfaceAreaM2({ heightCm, weightKg }) {
 }
 
 // Bae's contrast-enhancement model records a 5.0 L whole-blood and 40 L
-// total-body-water reference for a 70 kg adult (US 5,583,902). This engine's
-// `centralBloodVolumeMl` is instead the central four-compartment model pool.
-// The approved TBW basis therefore retains the model's 15 mL/kg central-pool
-// coefficient while making the patient-size quantity explicitly TBW. It does
-// not claim that 15 mL/kg is Bae's whole-blood coefficient (which is 125 mL/kg)
-// or that it is a clinical central-blood-volume measurement.
-export const BAE_TBW_CENTRAL_POOL_ML_PER_KG = 15.0;
+// total-body-water reference for a 70 kg adult (US 5,583,902): 125 mL/kg.
+// TBW now reports that full-blood value explicitly. The 0D compartments remain
+// a calibrated central transport pool, whose reference capacity is retained at
+// 1050 mL so changing the physiological whole-blood reporting basis does not
+// silently multiply all mean transit times by 8.33. The effective transport pool
+// is therefore disclosed separately in every simulation result.
+export const BAE_TBW_WHOLE_BLOOD_ML_PER_KG = 125.0;
+export const BAE_TBW_CENTRAL_POOL_ML_PER_KG = BAE_TBW_WHOLE_BLOOD_ML_PER_KG;
+export const TRANSPORT_POOL_REFERENCE_ML = 1050;
 
 export function estimateCentralBloodVolumeMl({ cbvBasis = "TBW", sex, heightCm, weightKg }) {
   const lbw = leanBodyWeightKg({ sex, heightCm, weightKg });
   const bsa = bodySurfaceAreaM2({ heightCm, weightKg });
-  if (cbvBasis === "TBW") return BAE_TBW_CENTRAL_POOL_ML_PER_KG * weightKg;
+  if (cbvBasis === "TBW") return BAE_TBW_WHOLE_BLOOD_ML_PER_KG * weightKg;
   if (cbvBasis === "LBW") return 15.0 * lbw;
   if (cbvBasis === "BSA") return 650 * bsa;
   throw new Error("cbvBasis must be TBW, LBW, or BSA.");
+}
+
+/**
+ * Convert the selected reported basis into the calibrated four-CSTR transport
+ * capacity. TBW whole blood is normalized from Bae's 125 mL/kg report to the
+ * established 15 mL/kg transport anchor. LBW and BSA retain their pre-existing
+ * transport parameterizations so adding the TBW reporting basis does not alter
+ * either optional legacy basis.
+ */
+export function estimateTransportPoolVolumeMl(patient) {
+  const basis = patient.cbvBasis ?? "TBW";
+  const reportedBloodVolumeMl = estimateCentralBloodVolumeMl(patient);
+  if (basis === "TBW") return reportedBloodVolumeMl * TRANSPORT_POOL_REFERENCE_ML / (BAE_TBW_WHOLE_BLOOD_ML_PER_KG * 70);
+  return reportedBloodVolumeMl;
 }
 
 // Bae's patient-habitus fallback is the Guyton-style allometric relation
@@ -488,12 +504,13 @@ export function simulate(input = createDefaultInput()) {
 
   const coLMin = estimateCoLMin({ ...p.patient });
   const flowMlS = coLMin * 1000 / 60;
-  const cbvMl = estimateCentralBloodVolumeMl(p.patient);
+  const reportedBloodVolumeMl = estimateCentralBloodVolumeMl(p.patient);
+  const transportPoolVolumeMl = estimateTransportPoolVolumeMl(p.patient);
   const phasePlan = buildPhasePlan(p, contrast);
   const totalInjectionS = phasePlan.reduce((sum, phase) => sum + phase.durationS, 0);
 
   // Four fixed compartments: right heart, pulmonary circulation, left heart, aortic root.
-  const volumes = { rightHeart: cbvMl * 0.16, pulmonary: cbvMl * 0.44, leftHeart: cbvMl * 0.16, aorticRoot: cbvMl * 0.24 };
+  const volumes = { rightHeart: transportPoolVolumeMl * 0.16, pulmonary: transportPoolVolumeMl * 0.44, leftHeart: transportPoolVolumeMl * 0.16, aorticRoot: transportPoolVolumeMl * 0.24 };
   let state = { rightHeart: 0, pulmonary: 0, leftHeart: 0, aorticRoot: 0 };
   const points = [];
   const dt = p.timestepS;
@@ -576,7 +593,10 @@ export function simulate(input = createDefaultInput()) {
       contrast: { id: contrast.agent.id, name: contrast.agent.name, region: contrast.agent.region, temperatureC: p.temperatureC },
       contrastIsVariableProperty: true
     },
-    input: p, coLMin, centralBloodVolumeMl: cbvMl, phasePlan, volumes, points: completedPoints,
+    input: p, coLMin,
+    centralBloodVolumeMl: reportedBloodVolumeMl,
+    transportPoolVolumeMl,
+    phasePlan, volumes, points: completedPoints,
     metrics: {
       peakHu, peakTimeS: completedPoints[peakIndex].tS, peakRoiMgMl: completedPoints[peakIndex].roiMgMl,
       timeAboveTargetS, targetHu: threshold, totalIodineG: p.contrastVolumeMl * contrast.iodineMgMl / 1000,
@@ -591,7 +611,7 @@ export function simulate(input = createDefaultInput()) {
   };
 }
 
-export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90, maxIodineG = null, huMin: requestedHuMin = null, huMax: requestedHuMax = null } = {}) {
+export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, maxContrastVolumeMl = 90, maxIodineG = null, huMin: requestedHuMin = null, huMax: requestedHuMax = null, objective = "least_iodine" } = {}) {
   const candidates = [];
   const upperContrastVolumeMl = Math.min(CONTRAST_VOLUME_MAX_ML, maxContrastVolumeMl);
   // Mirror inverse safety semantics: an explicit caller cap wins; otherwise the
@@ -607,6 +627,9 @@ export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, ma
   if (!(Number.isFinite(huMin) && Number.isFinite(huMax) && huMin < huMax)) {
     throw new Error("Protocol HU bounds must be finite with huMin < huMax.");
   }
+  if (!new Set(["least_iodine", "least_rate"]).has(objective)) {
+    throw new Error("Protocol objective must be least_iodine or least_rate.");
+  }
   for (const rateMlS of PROTOCOL_RATE_GRID_ML_S) {
     for (let contrastVolumeMl = CONTRAST_VOLUME_MIN_ML; contrastVolumeMl <= upperContrastVolumeMl; contrastVolumeMl += CONTRAST_VOLUME_STEP_ML) {
       const result = simulate({ ...baseInput, rateMlS, contrastVolumeMl, durationS: PROTOCOL_EVALUATION_DURATION_S });
@@ -621,9 +644,17 @@ export function optimizeProtocol(baseInput, { targetHu, minimumPlatformS = 4, ma
     }
   }
   const feasible = candidates.filter((candidate) => candidate.feasible);
-  // Shared inverse-search objective: feasibility first, then least total iodine.
+  // Feasibility is always primary. The explicit objective changes only the
+  // deterministic tie order, so both displayed candidates honor identical HU,
+  // plateau, pressure, and iodine constraints.
   if (feasible.length) {
-    feasible.sort((a, b) => a.result.metrics.totalIodineG - b.result.metrics.totalIodineG || a.safetyRank - b.safetyRank);
+    feasible.sort((a, b) => objective === "least_rate"
+      ? a.result.input.rateMlS - b.result.input.rateMlS
+        || a.result.metrics.totalIodineG - b.result.metrics.totalIodineG
+        || a.safetyRank - b.safetyRank
+      : a.result.metrics.totalIodineG - b.result.metrics.totalIodineG
+        || a.result.input.rateMlS - b.result.input.rateMlS
+        || a.safetyRank - b.safetyRank);
     return feasible[0];
   }
   // Preserve a deterministic diagnostic proposal when the requested band is unreachable.

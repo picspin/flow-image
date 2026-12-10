@@ -40,7 +40,7 @@ Both jobs test synthetic engineering behavior. They do not exercise an independe
 - Contrast is a variable-property state: catalog-backed, temperature-dependent viscosity and density are passed through each injection phase.
 - Separate catheter and extension-tube pressure terms, plus local loss `Kρv²/2`.
 - 300 psi hard pressure-clamp, rather than pre-limit soft derating.
-- TBW, LBW, or BSA central-pool basis; TBW is the default at 15 mL/kg (1050 mL at 70 kg). Bae's 5.0 L blood / 40 L total-body-water ratio is 125 mL/kg full blood and is documented as a distinct, not-yet-integrated whole-blood reference.
+- TBW, LBW, or BSA blood-volume basis; TBW is the default and applies Bae's 5.0 L blood / 40 L total-body-water ratio (125 mL/kg whole blood; 8.75 L at 70 kg). The four-CSTR transport capacity is explicitly recalibrated and reported separately so this physiologic reporting basis does not silently alter the model's reference transit time.
 - Contract-style `co_source` labels: `measured`, `estimated_from_demographics`, `test_bolus_calibrated`.
 - `ImagingCondition` carries HU calibration, noise penalty, CNR reference, and patient attenuation interface; display WW/WL is separate under `EvaluationCondition`.
 - The contrast agent catalog has EU-primary values and preserves unverified cells as `null`. The Web selector omits any agent whose density cannot be calculated without inventing a value.
